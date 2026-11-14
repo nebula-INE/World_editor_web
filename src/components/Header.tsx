@@ -8,7 +8,11 @@ import {
   Sparkles, 
   RotateCcw,
   BookOpen,
-  ChevronDown
+  ChevronDown,
+  Undo2,
+  Redo2,
+  Search,
+  Zap
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -22,6 +26,14 @@ interface HeaderProps {
   onResetSample: () => void;
   onOpenStoryAuthoring: () => void;
   onOpenRelationshipGraph?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  undoCount?: number;
+  redoCount?: number;
+  onOpenSemanticSearch?: () => void;
+  parseStats?: { durationMs: number; isIncremental: boolean; reusedLines: number };
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -34,7 +46,15 @@ export const Header: React.FC<HeaderProps> = ({
   onInsertTemplate,
   onResetSample,
   onOpenStoryAuthoring,
-  onOpenRelationshipGraph
+  onOpenRelationshipGraph,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  undoCount = 0,
+  redoCount = 0,
+  onOpenSemanticSearch,
+  parseStats
 }) => {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [patchesMenuOpen, setPatchesMenuOpen] = useState(false);
@@ -202,6 +222,57 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       <div className="flex items-center space-x-2">
+        {/* Undo / Redo Controls */}
+        <div className="flex items-center bg-[#1d2027] border border-[#323642] rounded p-0.5 space-x-0.5">
+          <button
+            id="btn-global-undo"
+            onClick={onUndo}
+            disabled={!canUndo}
+            className="p-1 rounded text-gray-300 hover:text-white hover:bg-[#282c37] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1 text-[11px]"
+            title="元に戻す (Ctrl+Z / Cmd+Z)"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            {undoCount > 0 && <span className="text-[10px] text-gray-400 font-mono pr-0.5">{undoCount}</span>}
+          </button>
+          <button
+            id="btn-global-redo"
+            onClick={onRedo}
+            disabled={!canRedo}
+            className="p-1 rounded text-gray-300 hover:text-white hover:bg-[#282c37] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1 text-[11px]"
+            title="やり直す (Ctrl+Y / Cmd+Shift+Z)"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+            {redoCount > 0 && <span className="text-[10px] text-gray-400 font-mono pr-0.5">{redoCount}</span>}
+          </button>
+        </div>
+
+        {/* Semantic Search Button */}
+        {onOpenSemanticSearch && (
+          <button
+            id="btn-semantic-search"
+            onClick={onOpenSemanticSearch}
+            className="flex items-center space-x-1.5 px-2.5 py-1 text-xs text-neutral-300 hover:text-white bg-[#1f232d] hover:bg-[#292f3d] border border-[#343b4b] rounded shadow-xs transition-colors"
+            title="人物・シーン・伏線の横断セマンティック類似検索 (Ctrl+K)"
+          >
+            <Search className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="hidden md:inline">セマンティック検索</span>
+            <span className="text-[10px] font-mono text-gray-400 bg-[#161820] px-1 py-0.2 rounded border border-[#2c3240] hidden lg:inline">
+              Ctrl+K
+            </span>
+          </button>
+        )}
+
+        {/* Incremental Parse Latency Pill */}
+        {parseStats && (
+          <div
+            className="hidden xl:flex items-center space-x-1 px-2 py-0.5 text-[10px] font-mono text-gray-400 bg-[#161820] border border-[#2b2f3a] rounded"
+            title={`パース時間: ${parseStats.durationMs}ms (${parseStats.isIncremental ? `差分キャッシュ再利用: ${parseStats.reusedLines}行` : 'フルパース'})`}
+          >
+            <Zap className="w-3 h-3 text-amber-400" />
+            <span>{parseStats.durationMs}ms</span>
+          </div>
+        )}
+
         {onOpenRelationshipGraph && (
           <button
             id="menu-open-relationship-graph"

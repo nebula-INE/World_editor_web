@@ -12,15 +12,24 @@ import { StoryAuthoring } from './components/StoryAuthoring';
 import { DualDimensionBar } from './components/DualDimensionBar';
 import { RelationshipGraphModal } from './components/RelationshipGraphModal';
 import { TimelineDiffNotice } from './components/TimelineDiffNotice';
+import { SemanticSearchModal } from './components/SemanticSearchModal';
+import { TimelineBranchModal } from './components/TimelineBranchModal';
 
 import { WorldModel, LAYER_HIERARCHY } from './core/models';
 import { extractAllLayers } from './core/layers';
 import { Event, newEvent } from './core/events';
+import {
+  TimelineBranch,
+  DEFAULT_TIMELINE_BRANCHES,
+  filterEventsForBranch
+} from './core/timeline-branching';
 import { createProject, parseProject } from './core/project';
 import { WorldState, WorldStateEngine } from './core/world_state';
 import { parseCodexSyntax, ParseResult, PatchConflict, extractRelationType } from './core/parser';
 import { indexNaturalLines, IndexResult, Candidate } from './core/indexer';
 import { lint, LintIssue } from './core/linter';
+import { HistoryManager, HistorySnapshot } from './core/history';
+import { IncrementalParser, IncrementalParseStats } from './core/incremental-parser';
 
 const DEFAULT_TEXT = `# Axral WorldCode Sample
 # Explicit Entity Declarations
@@ -49,16 +58,24 @@ export const App: React.FC = () => {
   // Ignored candidate signatures use the portable [line, source, target, relationType] contract.
   const [ignoredCandidateIds, setIgnoredCandidateIds] = useState<Set<string>>(new Set());
 
-  // Events state (persisted across text edits)
+  // Events state (persisted across browser reloads)
   const [events, setEvents] = useState<Event[]>(() => {
-    // Initial sample event (e.g. at t=10 Alice changes status or Bob dies)
+    try {
+      const saved = localStorage.getItem('axral_worldcode_events');
+      if (saved) return JSON.parse(saved);
+    } catch {}
     return [];
   });
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
-  // Timeline & Layer filters
-  const [timelineMode, setTimelineMode] = useState<boolean>(false);
-  const [currentTimestamp, setCurrentTimestamp] = useState<number>(0);
+  // Timeline & Layer filters (persisted)
+  const [timelineMode, setTimelineMode] = useState<boolean>(() => {
+    return localStorage.getItem('axral_worldcode_timeline_mode') === 'true';
+  });
+  const [currentTimestamp, setCurrentTimestamp] = useState<number>(() => {
+    const v = localStorage.getItem('axral_worldcode_timestamp');
+    return v !== null ? Number(v) : 0;
+  });
   const [customLayers, setCustomLayers] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem('axral_custom_layers') || '[]');
@@ -67,12 +84,50 @@ export const App: React.FC = () => {
     }
   });
   const [visibleLayers, setVisibleLayers] = useState<Set<string>>(new Set(LAYER_HIERARCHY));
-  const [graphPositions, setGraphPositions] = useState<Record<string, { x: number; y: number }>>({});
+  const [graphPositions, setGraphPositions] = useState<Record<string, { x: number; y: number }>>(() => {
+    try {
+      const saved = localStorage.getItem('axral_worldcode_positions');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {};
+  });
   // Remount the canvas when a different document is opened so its layout/camera cannot leak across documents.
   const [documentSessionId, setDocumentSessionId] = useState(0);
 
   const [storyAuthoringOpen, setStoryAuthoringOpen] = useState(false);
   const [isMainRelationshipGraphOpen, setIsMainRelationshipGraphOpen] = useState(false);
+  const [isSemanticSearchOpen, setIsSemanticSearchOpen] = useState(false);
+  const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
+
+  // Timeline Branching (IF Routes & Parallel Timelines)
+  const [branches, setBranches] = useState<TimelineBranch[]>(() => {
+    try {
+      const saved = localStorage.getItem('axral_timeline_branches');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return DEFAULT_TIMELINE_BRANCHES;
+  });
+  const [activeBranchId, setActiveBranchId] = useState<string>(() => {
+    return localStorage.getItem('axral_active_branch_id') || 'branch_main';
+  });
+
+  const activeBranch = useMemo(() => {
+    return branches.find(b => b.id === activeBranchId) || branches[0] || DEFAULT_TIMELINE_BRANCHES[0];
+  }, [branches, activeBranchId]);
+
+  // Persist branches on change
+  useEffect(() => {
+    localStorage.setItem('axral_timeline_branches', JSON.stringify(branches));
+  }, [branches]);
+
+  useEffect(() => {
+    localStorage.setItem('axral_active_branch_id', activeBranchId);
+  }, [activeBranchId]);
+
+  // Active events filtered by branch hierarchy
+  const activeBranchEvents = useMemo(() => {
+    return filterEventsForBranch(events, activeBranchId, branches);
+  }, [events, activeBranchId, branches]);
 
   // Modals state
   const [isAddEventOpen, setIsAddEventOpen] = useState(false);
@@ -82,10 +137,22 @@ export const App: React.FC = () => {
   // File input ref for opening files
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Incremental Parser instance
+  const incrementalParser = useRef<IncrementalParser>(new IncrementalParser());
+  const [parseStats, setParseStats] = useState<IncrementalParseStats>({
+    durationMs: 0,
+    totalLines: 0,
+    reusedLines: 0,
+    isIncremental: false
+  });
+
   // Parse result & Engine state
-  const [parseResult, setParseResult] = useState<ParseResult>(() => parseCodexSyntax(editorText));
-  // Persist only positions belonging to the active document model. The graph canvas can briefly
-  // report positions from a timeline/previous render while a document is being replaced.
+  const [parseResult, setParseResult] = useState<ParseResult>(() => {
+    const parsed = incrementalParser.current.parse(editorText);
+    return parsed.result;
+  });
+
+  // Persist only positions belonging to the active document model
   const graphEntityIdsRef = useRef<Set<string>>(new Set(Object.keys(parseResult.model.entities)));
   graphEntityIdsRef.current = new Set(Object.keys(parseResult.model.entities));
   const handleGraphPositionsChange = useCallback((positions: Record<string, { x: number; y: number }>) => {
@@ -95,17 +162,135 @@ export const App: React.FC = () => {
       if (activeIds.has(entityId)) activePositions[entityId] = point;
     }
     setGraphPositions(activePositions);
+    localStorage.setItem('axral_worldcode_positions', JSON.stringify(activePositions));
   }, []);
+
   const [indexResult, setIndexResult] = useState<IndexResult>({ candidates: [], ambiguities: [] });
   const [lintIssues, setLintIssues] = useState<LintIssue[]>([]);
   const [engine, setEngine] = useState<WorldStateEngine>(() => new WorldStateEngine(parseResult.model));
 
-  // Debounced pipeline
+  // Integrated History Manager (Undo / Redo)
+  const isRestoringHistory = useRef<boolean>(false);
+  const historyManager = useRef<HistoryManager>(new HistoryManager(50, 500));
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [undoCount, setUndoCount] = useState(0);
+  const [redoCount, setRedoCount] = useState(0);
+
+  const updateHistoryStatus = useCallback(() => {
+    setCanUndo(historyManager.current.canUndo());
+    setCanRedo(historyManager.current.canRedo());
+    setUndoCount(historyManager.current.getUndoCount());
+    setRedoCount(historyManager.current.getRedoCount());
+  }, []);
+
+  // Initialize history with initial state
+  useEffect(() => {
+    historyManager.current.init({
+      text: editorText,
+      events,
+      graphPositions,
+      timelineMode,
+      currentTimestamp
+    }, '初期ロード');
+    updateHistoryStatus();
+  }, []);
+
+  // Push to history when state changes (if not restoring)
+  useEffect(() => {
+    if (isRestoringHistory.current) {
+      isRestoringHistory.current = false;
+      return;
+    }
+    historyManager.current.pushState({
+      text: editorText,
+      events,
+      graphPositions,
+      timelineMode,
+      currentTimestamp
+    }, '編集');
+    updateHistoryStatus();
+  }, [editorText, events, graphPositions, timelineMode, currentTimestamp, updateHistoryStatus]);
+
+  // Undo / Redo handlers
+  const handleUndo = useCallback(() => {
+    const prev = historyManager.current.undo();
+    if (prev) {
+      isRestoringHistory.current = true;
+      setEditorText(prev.text);
+      setEvents(prev.events);
+      setGraphPositions(prev.graphPositions);
+      setTimelineMode(prev.timelineMode);
+      setCurrentTimestamp(prev.currentTimestamp);
+      localStorage.setItem('axral_worldcode_text', prev.text);
+      localStorage.setItem('axral_worldcode_events', JSON.stringify(prev.events));
+      localStorage.setItem('axral_worldcode_positions', JSON.stringify(prev.graphPositions));
+      updateHistoryStatus();
+    }
+  }, [updateHistoryStatus]);
+
+  const handleRedo = useCallback(() => {
+    const next = historyManager.current.redo();
+    if (next) {
+      isRestoringHistory.current = true;
+      setEditorText(next.text);
+      setEvents(next.events);
+      setGraphPositions(next.graphPositions);
+      setTimelineMode(next.timelineMode);
+      setCurrentTimestamp(next.currentTimestamp);
+      localStorage.setItem('axral_worldcode_text', next.text);
+      localStorage.setItem('axral_worldcode_events', JSON.stringify(next.events));
+      localStorage.setItem('axral_worldcode_positions', JSON.stringify(next.graphPositions));
+      updateHistoryStatus();
+    }
+  }, [updateHistoryStatus]);
+
+  // Global Keyboard Shortcuts (Ctrl+Z, Ctrl+Y, Ctrl+K)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't intercept if inside input/textarea unless it's Ctrl+K
+      const target = e.target as HTMLElement | null;
+      const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+
+      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const mod = isMac ? e.metaKey : e.ctrlKey;
+
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSemanticSearchOpen(prev => !prev);
+      } else if (!isInput && mod && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
+      } else if (!isInput && ((mod && e.shiftKey && e.key.toLowerCase() === 'z') || (mod && e.key.toLowerCase() === 'y'))) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleUndo, handleRedo]);
+
+  // Persist events & timeline states on change
+  useEffect(() => {
+    localStorage.setItem('axral_worldcode_events', JSON.stringify(events));
+  }, [events]);
+
+  useEffect(() => {
+    localStorage.setItem('axral_worldcode_timeline_mode', String(timelineMode));
+  }, [timelineMode]);
+
+  useEffect(() => {
+    localStorage.setItem('axral_worldcode_timestamp', String(currentTimestamp));
+  }, [currentTimestamp]);
+
+  // Debounced pipeline with Incremental Parser
   useEffect(() => {
     localStorage.setItem('axral_worldcode_text', editorText);
     const timer = setTimeout(() => {
-      const parsed = parseCodexSyntax(editorText);
+      const { result: parsed, stats } = incrementalParser.current.parse(editorText);
       setParseResult(parsed);
+      setParseStats(stats);
 
       // Run Secondary Indexer on natural lines
       const indexed = indexNaturalLines(parsed.natural_lines, Object.values(parsed.model.entities));
@@ -114,9 +299,9 @@ export const App: React.FC = () => {
       const cleanIndexResult = { ...indexed, candidates: filteredCandidates };
       setIndexResult(cleanIndexResult);
 
-      // Update Engine
+      // Update Engine with active branch's events
       const eng = new WorldStateEngine(parsed.model);
-      for (const ev of events) {
+      for (const ev of activeBranchEvents) {
         eng.addEvent(ev);
       }
       setEngine(eng);
@@ -127,7 +312,7 @@ export const App: React.FC = () => {
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [editorText, events, ignoredCandidateIds]);
+  }, [editorText, activeBranchEvents, ignoredCandidateIds]);
 
   // Compute model to display in GraphView
   const displayModel = useMemo<WorldModel | WorldState>(() => {
@@ -302,6 +487,26 @@ export const App: React.FC = () => {
         return prev.replace(explicitHeader, `${explicitHeader}\n${decl}`);
       }
       return `${decl}\n${prev}`;
+    });
+  };
+
+  const handleAddRelation = (source: string, target: string, relType: string) => {
+    setEditorText(prev => {
+      const relLine = `${source} -> ${target} : ${relType}`;
+      if (prev.includes(`${source} -> ${target}`)) return prev;
+
+      const explicitRelHeader = '# Explicit Relations';
+      if (prev.includes(explicitRelHeader)) {
+        return prev.replace(explicitRelHeader, `${explicitRelHeader}\n${relLine}`);
+      }
+      return `${prev.trimEnd()}\n\n# Explicit Relations\n${relLine}\n`;
+    });
+  };
+
+  const handleAddBatchCodex = (codexText: string) => {
+    if (!codexText.trim()) return;
+    setEditorText(prev => {
+      return `${prev.trimEnd()}\n\n# Extracted Story WorldCode\n${codexText.trim()}\n`;
     });
   };
 
@@ -560,6 +765,14 @@ export const App: React.FC = () => {
         onResetSample={handleResetSample}
         onOpenStoryAuthoring={() => setStoryAuthoringOpen(true)}
         onOpenRelationshipGraph={() => setIsMainRelationshipGraphOpen(true)}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        undoCount={undoCount}
+        redoCount={redoCount}
+        onOpenSemanticSearch={() => setIsSemanticSearchOpen(true)}
+        parseStats={parseStats}
       />
 
       {/* Dual Dimension Control Bar: 所属レイヤー (Layer) & 世界線 (Timeline) */}
@@ -575,8 +788,11 @@ export const App: React.FC = () => {
         onToggleTimelineMode={setTimelineMode}
         timestamp={currentTimestamp}
         onTimestampChange={setCurrentTimestamp}
-        events={events}
+        events={activeBranchEvents}
         onOpenAddEventModal={() => setIsAddEventOpen(true)}
+        activeBranchName={activeBranch.name}
+        activeBranchColor={activeBranch.color}
+        onOpenBranchModal={() => setIsBranchModalOpen(true)}
       />
 
       {/* Main 3-Column Split Area */}
@@ -625,7 +841,7 @@ export const App: React.FC = () => {
         onToggleTimelineMode={setTimelineMode}
         timestamp={currentTimestamp}
         onTimestampChange={setCurrentTimestamp}
-        events={events}
+        events={activeBranchEvents}
         onAddEvent={() => setIsAddEventOpen(true)}
         onDeleteEvent={handleDeleteEvent}
         selectedEventId={selectedEventId}
@@ -657,10 +873,16 @@ export const App: React.FC = () => {
           onClose={() => setStoryAuthoringOpen(false)}
           worldModel={displayModel}
           engine={engine}
-          events={events}
+          events={activeBranchEvents}
           allLayers={allLayers}
           onAddEntityToWorld={(charName, layer) => {
             handleAddEntity(charName, 'Character', layer || 'Su-ken');
+          }}
+          onAddRelationToWorld={(source, target, relType) => {
+            handleAddRelation(source, target, relType);
+          }}
+          onAddBatchCodex={(codex) => {
+            handleAddBatchCodex(codex);
           }}
         />
       )}
@@ -711,6 +933,49 @@ export const App: React.FC = () => {
           onOpenWiki={() => setStoryAuthoringOpen(true)}
         />
       )}
+
+      {/* Cross-Cutting Semantic & Lore Search Modal (Ctrl+K) */}
+      <SemanticSearchModal
+        isOpen={isSemanticSearchOpen}
+        onClose={() => setIsSemanticSearchOpen(false)}
+        worldModel={parseResult.model}
+        events={activeBranchEvents}
+        onJumpToLine={(line) => setHighlightedLine(line)}
+        onOpenWiki={() => setStoryAuthoringOpen(true)}
+      />
+
+      {/* Branching Timeline & IF Routes Modal */}
+      <TimelineBranchModal
+        isOpen={isBranchModalOpen}
+        onClose={() => setIsBranchModalOpen(false)}
+        branches={branches}
+        activeBranchId={activeBranchId}
+        onSelectBranch={(id) => {
+          setActiveBranchId(id);
+          const targetBranch = branches.find(b => b.id === id);
+          if (targetBranch) {
+            setCurrentTimestamp(targetBranch.forkTimestamp);
+          }
+        }}
+        onAddBranch={(newBranch) => {
+          setBranches(prev => [...prev, newBranch]);
+          setActiveBranchId(newBranch.id);
+          setCurrentTimestamp(newBranch.forkTimestamp);
+        }}
+        onUpdateBranch={(updated) => {
+          setBranches(prev => prev.map(b => b.id === updated.id ? updated : b));
+        }}
+        onDeleteBranch={(id) => {
+          if (id === 'branch_main') return;
+          setBranches(prev => prev.filter(b => b.id !== id));
+          if (activeBranchId === id) {
+            setActiveBranchId('branch_main');
+          }
+        }}
+        events={events}
+        engine={engine}
+        currentTimestamp={currentTimestamp}
+      />
     </div>
   );
 };

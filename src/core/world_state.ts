@@ -42,6 +42,10 @@ export class WorldStateEngine {
     this._initial = initialModel.clone();
   }
 
+  get initialModel(): WorldModel {
+    return this._initial.clone();
+  }
+
   setInitialModel(model: WorldModel): void {
     this._initial = model.clone();
     this._snapshots.clear();

@@ -8,7 +8,8 @@ import {
   RotateCcw,
   Sparkles,
   Check,
-  X
+  X,
+  GitBranch
 } from 'lucide-react';
 import { getLayerColor } from '../core/layers';
 import type { Event } from '../core/events';
@@ -30,6 +31,11 @@ interface DualDimensionBarProps {
   onTimestampChange: (ts: number) => void;
   events: Event[];
   onOpenAddEventModal: () => void;
+
+  // Branching Timeline Props
+  activeBranchName?: string;
+  activeBranchColor?: string;
+  onOpenBranchModal?: () => void;
 }
 
 export const DualDimensionBar: React.FC<DualDimensionBarProps> = ({
@@ -45,7 +51,10 @@ export const DualDimensionBar: React.FC<DualDimensionBarProps> = ({
   timestamp,
   onTimestampChange,
   events,
-  onOpenAddEventModal
+  onOpenAddEventModal,
+  activeBranchName = '正史ルート',
+  activeBranchColor = '#3b82f6',
+  onOpenBranchModal
 }) => {
   const [isAddingLayer, setIsAddingLayer] = useState(false);
   const [newLayerInput, setNewLayerInput] = useState('');
@@ -264,6 +273,22 @@ export const DualDimensionBar: React.FC<DualDimensionBarProps> = ({
             <RotateCcw className="w-3 h-3" />
           </button>
         </div>
+
+        {/* Branching Timeline Tree Button */}
+        {onOpenBranchModal && (
+          <button
+            onClick={onOpenBranchModal}
+            className="flex items-center space-x-1.5 rounded bg-[#1b1f29] border border-[#2e3444] px-2 py-0.5 text-[11px] text-gray-200 hover:border-indigo-500/80 transition-colors"
+            title="世界線分岐ツリー・IFルート比較を開く"
+          >
+            <GitBranch className="w-3 h-3 text-indigo-400" />
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: activeBranchColor }}
+            />
+            <span className="font-medium text-gray-200">{activeBranchName}</span>
+          </button>
+        )}
 
         {/* Event Badge / Add Event shortcut */}
         <button

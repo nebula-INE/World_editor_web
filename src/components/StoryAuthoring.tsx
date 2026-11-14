@@ -35,7 +35,10 @@ import {
   Info,
   ShieldAlert,
   LayoutGrid,
-  Share2
+  Share2,
+  Undo2,
+  Redo2,
+  Search
 } from 'lucide-react';
 import { getLayerColor } from '../core/layers';
 import { getPovColor } from '../core/pov';
@@ -43,6 +46,14 @@ import { SceneCorkboard } from './SceneCorkboard';
 import { RelationshipGraphModal } from './RelationshipGraphModal';
 import { ForeshadowingDrawer } from './ForeshadowingDrawer';
 import { EntityHoverCard } from './EntityHoverCard';
+import { SemanticSearchModal } from './SemanticSearchModal';
+import { StoryExtractorDrawer } from './StoryExtractorDrawer';
+import {
+  extractWorldCandidatesFromStory,
+  formatCandidatesToCodex,
+  type ExtractedEntityCandidate,
+  type ExtractedRelationCandidate
+} from '../core/story-world-extractor';
 import {
   DEFAULT_FORESHADOWING_ITEMS,
   type ForeshadowingItem
@@ -104,6 +115,8 @@ interface StoryAuthoringProps {
   events?: WorldEvent[];
   allLayers?: string[];
   onAddEntityToWorld?: (entityName: string, layer?: string) => void;
+  onAddRelationToWorld?: (source: string, target: string, relType: string) => void;
+  onAddBatchCodex?: (codexText: string) => void;
 }
 
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `axral-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -131,7 +144,9 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
   engine,
   events = [],
   allLayers = ['Su-ken', 'Kan-ken', 'An-ken', 'Ki-ken'],
-  onAddEntityToWorld
+  onAddEntityToWorld,
+  onAddRelationToWorld,
+  onAddBatchCodex
 }) => {
   // Story State: Default with 3-act or blank
   const [story, setStory] = useState<AxralStoryV1>(() => {
@@ -195,23 +210,65 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [statusMessage, setStatusMessage] = useState<string>('台本エディタが準備完了しました。');
 
-  // Handle escape key to exit Zen mode
+  // Story Undo / Redo History Stack
+  const [storyHistory, setStoryHistory] = useState<AxralStoryV1[]>([story]);
+  const [historyIndex, setHistoryIndex] = useState(0);
+  const [isSemanticSearchOpen, setIsSemanticSearchOpen] = useState(false);
+  const [isExtractorOpen, setIsExtractorOpen] = useState(false);
+
+  // Auto-extracted candidates from current story prose/dialogue vs world model
+  const extractionReport = useMemo(() => {
+    return extractWorldCandidatesFromStory(story, worldModel as any);
+  }, [story, worldModel]);
+
+  const handleStoryUndo = () => {
+    if (historyIndex > 0) {
+      const prev = storyHistory[historyIndex - 1];
+      setHistoryIndex(historyIndex - 1);
+      setStory(prev);
+      localStorage.setItem('axral_active_story', JSON.stringify(prev));
+      setStatusMessage('操作を元に戻しました。');
+    }
+  };
+
+  const handleStoryRedo = () => {
+    if (historyIndex < storyHistory.length - 1) {
+      const next = storyHistory[historyIndex + 1];
+      setHistoryIndex(historyIndex + 1);
+      setStory(next);
+      localStorage.setItem('axral_active_story', JSON.stringify(next));
+      setStatusMessage('操作をやり直しました。');
+    }
+  };
+
+  // Keyboard shortcut listener (Escape, Ctrl+K, Ctrl+Z, Ctrl+Y)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const mod = isMac ? e.metaKey : e.ctrlKey;
       if (e.key === 'Escape' && isZenMode) {
         setIsZenMode(false);
+      } else if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSemanticSearchOpen(prev => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isZenMode]);
+  }, [isZenMode, historyIndex, storyHistory]);
 
-  // Save to localStorage
+  // Save to localStorage and push to history
   const mutateStory = (fn: (current: AxralStoryV1) => AxralStoryV1) => {
     try {
       const next = fn(story);
       setStory(next);
       localStorage.setItem('axral_active_story', JSON.stringify(next));
+      setStoryHistory(prev => {
+        const sliced = prev.slice(0, historyIndex + 1);
+        if (sliced.length >= 40) sliced.shift();
+        return [...sliced, next];
+      });
+      setHistoryIndex(prev => Math.min(39, prev + 1));
       setStatusMessage('変更を反映しました。');
     } catch (e) {
       setStatusMessage(e instanceof Error ? e.message : String(e));
@@ -467,6 +524,51 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
 
         {/* Right: Actions */}
         <div className="flex items-center space-x-2 shrink-0">
+          {/* Story Undo / Redo */}
+          <div className="flex items-center bg-[#1a1d24] border border-[#2d323e] rounded p-0.5 space-x-0.5">
+            <button
+              onClick={handleStoryUndo}
+              disabled={historyIndex <= 0}
+              className="p-1 rounded text-gray-300 hover:text-white hover:bg-[#252830] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1 text-[11px]"
+              title="操作を元に戻す"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={handleStoryRedo}
+              disabled={historyIndex >= storyHistory.length - 1}
+              className="p-1 rounded text-gray-300 hover:text-white hover:bg-[#252830] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1 text-[11px]"
+              title="操作をやり直す"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Semantic Search Button */}
+          <button
+            onClick={() => setIsSemanticSearchOpen(true)}
+            className="flex items-center space-x-1.5 rounded border border-[#343b4b] bg-[#1a1d24] px-2 py-1 text-xs text-neutral-300 hover:text-white hover:bg-[#242833] transition-colors"
+            title="世界設定・過去シーン・伏線の横断セマンティック類似検索 (Ctrl+K)"
+          >
+            <Search className="h-3.5 w-3.5 text-cyan-400" />
+            <span className="hidden xl:inline">検索</span>
+          </button>
+
+          {/* World Setting Auto-Extractor Button */}
+          <button
+            onClick={() => setIsExtractorOpen(true)}
+            className="flex items-center space-x-1.5 rounded border border-emerald-700/60 bg-emerald-950/60 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/60 transition-colors"
+            title="本文から未登録キャラや人間関係を自動抽出して世界線Codexに反映"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="hidden md:inline">設定自動抽出</span>
+            {extractionReport.totalCandidates > 0 && (
+              <span className="font-mono text-[10px] bg-emerald-800 px-1.5 py-0.2 rounded text-emerald-100 font-bold">
+                {extractionReport.totalCandidates}
+              </span>
+            )}
+          </button>
+
           {/* Foreshadowing Plot Flag Drawer Button */}
           <button
             onClick={() => setIsForeshadowingDrawerOpen(true)}
@@ -1879,6 +1981,55 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
           }}
         />
       )}
+
+      {/* World Setting Auto-Extraction Drawer */}
+      <StoryExtractorDrawer
+        isOpen={isExtractorOpen}
+        onClose={() => setIsExtractorOpen(false)}
+        report={extractionReport}
+        allLayers={allLayers}
+        onCommitEntity={(entity) => {
+          onAddEntityToWorld?.(entity.name, entity.suggestedLayer);
+          setStatusMessage(`「${entity.name}」を世界線モデル（${entity.suggestedLayer}）に反映しました。`);
+        }}
+        onCommitRelation={(rel) => {
+          onAddRelationToWorld?.(rel.sourceName, rel.targetName, rel.relType);
+          setStatusMessage(`関係「${rel.sourceName} → ${rel.targetName} : ${rel.relType}」を世界線に反映しました。`);
+        }}
+        onCommitAll={(entities, relations) => {
+          const codex = formatCandidatesToCodex(entities, relations);
+          if (onAddBatchCodex) {
+            onAddBatchCodex(codex);
+          } else {
+            entities.forEach(e => onAddEntityToWorld?.(e.name, e.suggestedLayer));
+            relations.forEach(r => onAddRelationToWorld?.(r.sourceName, r.targetName, r.relType));
+          }
+          setStatusMessage(`候補 ${entities.length + relations.length} 件を一括で世界設定に反映しました。`);
+        }}
+      />
+
+      {/* Semantic Search Modal within Story Studio */}
+      <SemanticSearchModal
+        isOpen={isSemanticSearchOpen}
+        onClose={() => setIsSemanticSearchOpen(false)}
+        worldModel={worldModel as any}
+        story={story}
+        foreshadowingItems={foreshadowingItems}
+        events={events}
+        onJumpToScene={(scId) => {
+          for (const ch of story.chapters) {
+            if (ch.scenes.some(s => s.id === scId)) {
+              setSelectedChapterId(ch.id);
+              setSelectedSceneId(scId);
+              break;
+            }
+          }
+        }}
+        onOpenWiki={(name) => {
+          setInitialFocusedEntity(name);
+          setIsWorldBibleOpen(true);
+        }}
+      />
     </div>
   );
 };
