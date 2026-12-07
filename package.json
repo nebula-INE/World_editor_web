@@ -95,7 +95,11 @@
         }
       ],
       "category": "Office",
-      "executableName": "axral-worldcode"
+      "executableName": "axral-worldcode",
+      "maintainer": "Axral",
+      "description": "Worldbuilding editor with a structured text compiler, graph canvas, timeline, and consistency tools."
     }
-  }
+  },
+  "description": "Worldbuilding editor with a structured text compiler, graph canvas, timeline, and consistency tools.",
+  "homepage": "https://github.com/nebula-INE/World_editor_web"
 }
