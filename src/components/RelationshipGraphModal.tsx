@@ -59,6 +59,7 @@ export const RelationshipGraphModal: React.FC<RelationshipGraphModalProps> = ({
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [activeTime, setActiveTime] = useState<number>(currentTimestamp);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [mobilePane, setMobilePane] = useState<'graph' | 'inspector'>('graph');
 
   // Compute model at activeTime if engine is available
   const activeModel = useMemo<WorldModel | WorldState>(() => {
@@ -134,39 +135,39 @@ export const RelationshipGraphModal: React.FC<RelationshipGraphModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 md:p-6 animate-in fade-in duration-150">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-6xl h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 md:p-6 animate-in fade-in duration-150">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-6xl h-[92dvh] sm:h-[88vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Top Header Bar */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-800 bg-neutral-950/60">
-          <div className="flex items-center gap-3">
-            <Share2 className="w-5 h-5 text-cyan-400" />
-            <div>
-              <h2 className="text-base font-semibold text-neutral-100 flex items-center gap-2">
-                <span>人物・勢力ダイナミック相関図</span>
-                <span className="text-xs text-neutral-400 font-normal">
-                  · 時間軸 t={activeTime} における勢力図
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/60 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Share2 className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex flex-wrap items-center gap-x-2">
+                <span className="truncate">人物・勢力ダイナミック相関図</span>
+                <span className="text-xs text-neutral-400 font-normal font-mono tabular-nums">
+                  · t={activeTime}
                 </span>
               </h2>
             </div>
           </div>
 
           {/* Quick Filters */}
-          <div className="flex items-center gap-3">
-            <div className="relative">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial">
               <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="人物・勢力を検索..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-neutral-950 border border-neutral-800 rounded-md pl-8 pr-3 py-1 text-xs text-neutral-200 outline-none focus:border-cyan-500 w-44"
+                className="bg-neutral-950 border border-neutral-800 rounded-md pl-8 pr-3 py-1.5 sm:py-1 text-xs text-neutral-200 outline-none focus:border-cyan-500 w-full sm:w-44"
               />
             </div>
 
             <select
               value={layerFilter}
               onChange={(e) => setLayerFilter(e.target.value)}
-              className="bg-neutral-950 border border-neutral-800 rounded-md px-2.5 py-1 text-xs text-neutral-300 outline-none focus:border-cyan-500"
+              className="bg-neutral-950 border border-neutral-800 rounded-md px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs text-neutral-300 outline-none focus:border-cyan-500 shrink-0"
             >
               <option value="all">全レイヤー</option>
               {allLayers.map(l => (
@@ -177,19 +178,41 @@ export const RelationshipGraphModal: React.FC<RelationshipGraphModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors ml-2"
+              className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
+        {/* Mobile/Tablet Graph vs Inspector Switcher (< lg) */}
+        <div className="lg:hidden grid grid-cols-2 border-b border-neutral-800 bg-neutral-950/60 shrink-0 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setMobilePane('graph')}
+            className={`py-2 text-center border-b-2 transition-colors ${
+              mobilePane === 'graph' ? 'border-cyan-400 text-cyan-300 bg-neutral-900/60' : 'border-transparent text-neutral-400'
+            }`}
+          >
+            相関図 ({Object.keys(nodeLayout).length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane('inspector')}
+            className={`py-2 text-center border-b-2 transition-colors truncate px-2 ${
+              mobilePane === 'inspector' ? 'border-cyan-400 text-cyan-300 bg-neutral-900/60' : 'border-transparent text-neutral-400'
+            }`}
+          >
+            詳細 {selectedEntity ? `· ${selectedEntity.name}` : ''}
+          </button>
+        </div>
+
         {/* Timeline Slider Ribbon (Dynamic World Time) */}
         {engine && (
-          <div className="px-6 py-2.5 bg-neutral-950/40 border-b border-neutral-800/80 flex items-center gap-4 text-xs text-neutral-300">
-            <div className="flex items-center gap-2 shrink-0 font-medium">
-              <Clock className="w-4 h-4 text-cyan-400" />
-              <span>時間軸 $t$:</span>
+          <div className="px-3.5 sm:px-6 py-2 bg-neutral-950/40 border-b border-neutral-800/80 flex flex-wrap items-center gap-2 sm:gap-4 text-xs text-neutral-300 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 font-medium">
+              <Clock className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden sm:inline">時間軸:</span>
               <span className="font-mono text-cyan-400 font-bold tabular-nums">t={activeTime}</span>
             </div>
             <input
@@ -198,18 +221,18 @@ export const RelationshipGraphModal: React.FC<RelationshipGraphModalProps> = ({
               max={10}
               value={activeTime}
               onChange={(e) => setActiveTime(Number(e.target.value))}
-              className="flex-1 accent-cyan-500 cursor-pointer h-1.5 bg-neutral-800 rounded-lg"
+              className="flex-1 min-w-[140px] accent-cyan-500 cursor-pointer h-1.5 bg-neutral-800 rounded-lg"
             />
-            <span className="text-[11px] text-neutral-400 shrink-0">
+            <span className="hidden md:inline text-[11px] text-neutral-400 shrink-0">
               スライダーを動かすと各時点の関係性・生存状況に動的更新されます
             </span>
           </div>
         )}
 
         {/* Main Content: Graph Canvas + Side Inspector */}
-        <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* SVG Canvas Area */}
-          <div className="flex-1 relative bg-neutral-950/90 overflow-hidden select-none">
+          <div className={`${mobilePane === 'graph' ? 'flex' : 'hidden'} lg:flex flex-1 relative bg-neutral-950/90 overflow-hidden select-none min-w-0 min-h-0`}>
             <svg
               className="w-full h-full"
               viewBox="0 0 840 640"
@@ -399,7 +422,7 @@ export const RelationshipGraphModal: React.FC<RelationshipGraphModalProps> = ({
             </svg>
 
             {/* Quick Legend at bottom left */}
-            <div className="absolute bottom-4 left-4 p-3 bg-neutral-900/90 border border-neutral-800 rounded-lg text-xs space-y-1.5 backdrop-blur-md">
+            <div className="hidden sm:block absolute bottom-3 left-3 p-2.5 bg-neutral-900/90 border border-neutral-800 rounded-lg text-xs space-y-1 backdrop-blur-md">
               <span className="text-[10px] text-neutral-400 font-semibold block uppercase tracking-wider">
                 関係性の種別
               </span>
@@ -422,10 +445,20 @@ export const RelationshipGraphModal: React.FC<RelationshipGraphModalProps> = ({
                 </span>
               </div>
             </div>
+
+            {selectedEntity && (
+              <button
+                type="button"
+                onClick={() => setMobilePane('inspector')}
+                className="lg:hidden absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-neutral-900/95 border border-cyan-500/50 text-xs font-semibold text-cyan-300 shadow-lg"
+              >
+                {selectedEntity.name} の詳細 →
+              </button>
+            )}
           </div>
 
           {/* Side Inspector Panel */}
-          <div className="w-80 border-l border-neutral-800 bg-neutral-900/95 flex flex-col p-5 overflow-y-auto">
+          <div className={`${mobilePane === 'inspector' ? 'flex w-full' : 'hidden'} lg:flex lg:w-80 lg:border-l border-neutral-800 bg-neutral-900/95 flex-col p-4 sm:p-5 overflow-y-auto shrink-0`}>
             {selectedEntity ? (
               <div className="space-y-5">
                 {/* Header */}

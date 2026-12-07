@@ -204,41 +204,49 @@ export const SemanticSearchModal: React.FC<SemanticSearchModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-16 md:pt-24 px-4 animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-6 sm:pt-16 md:pt-24 px-2.5 sm:px-4 animate-in fade-in duration-150">
       <div
         onKeyDown={handleKeyDown}
-        className="w-full max-w-2xl bg-neutral-900 border border-neutral-700/80 rounded-xl shadow-2xl flex flex-col overflow-hidden text-neutral-100"
+        className="w-full max-w-2xl max-h-[88dvh] bg-neutral-900 border border-neutral-700/80 rounded-xl shadow-2xl flex flex-col overflow-hidden text-neutral-100"
       >
         {/* Search Input Bar */}
-        <div className="flex items-center px-4 py-3 border-b border-neutral-800 bg-neutral-950/80 gap-3">
-          <Search className="w-5 h-5 text-cyan-400 shrink-0" />
+        <div className="flex items-center px-3 sm:px-4 py-2.5 sm:py-3 border-b border-neutral-800 bg-neutral-950/80 gap-2 sm:gap-3 shrink-0">
+          <Search className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
           <input
             ref={inputRef}
             type="text"
-            placeholder="人物・勢力・台本・伏線を横断セマンティック検索..."
+            placeholder="人物・勢力・台本・伏線を検索..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            className="flex-1 bg-transparent text-sm text-neutral-100 placeholder:text-neutral-500 outline-none"
+            className="flex-1 min-w-0 bg-transparent text-sm text-neutral-100 placeholder:text-neutral-500 outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="text-neutral-400 hover:text-white p-1"
+              className="text-neutral-400 hover:text-white px-1.5 py-1 text-[11px] rounded bg-neutral-800"
             >
-              <X className="w-4 h-4" />
+              クリア
             </button>
           )}
-          <span className="text-[10px] font-mono bg-neutral-800 text-neutral-400 px-1.5 py-0.5 rounded border border-neutral-700">
+          <span className="hidden sm:inline text-[10px] font-mono bg-neutral-800 text-neutral-400 px-1.5 py-0.5 rounded border border-neutral-700 shrink-0">
             Esc で閉じる
           </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-neutral-400 hover:text-white p-1.5 rounded hover:bg-neutral-800 shrink-0"
+            aria-label="検索を閉じる"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Category Filters */}
-        <div className="flex items-center gap-1 px-4 py-2 border-b border-neutral-800 bg-neutral-950/40 overflow-x-auto text-xs">
+        <div className="flex items-center gap-1 px-3 sm:px-4 py-2 border-b border-neutral-800 bg-neutral-950/40 overflow-x-auto no-scrollbar text-xs shrink-0">
           {(Object.keys(CATEGORY_LABELS) as (SearchCategory | 'all')[]).map((catKey) => {
             const config = CATEGORY_LABELS[catKey];
             const Icon = config.icon;
@@ -262,7 +270,7 @@ export const SemanticSearchModal: React.FC<SemanticSearchModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="max-h-96 overflow-y-auto p-2 space-y-1">
+        <div className="flex-1 min-h-0 max-h-96 overflow-y-auto p-2 space-y-1">
           {results.length === 0 ? (
             <div className="py-12 text-center text-xs text-neutral-500">
               一致する設定・シーン・伏線が見つかりませんでした。

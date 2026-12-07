@@ -23,7 +23,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   currentTimestamp,
 }) => {
   return (
-    <footer className="h-6 bg-[#131519] border-t border-[#23262E] px-3 flex items-center justify-between text-[11px] text-gray-400 select-none font-mono">
+    <footer className="hidden md:flex h-6 bg-[#131519] border-t border-[#23262E] px-3 items-center justify-between text-[11px] text-gray-400 select-none font-mono tabular-nums shrink-0">
       {/* Left items */}
       <div className="flex items-center space-x-4">
         <span>
@@ -45,7 +45,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
         {conflictCount > 0 && (
           <span className="text-red-400 font-bold flex items-center space-x-1">
-            <AlertTriangle className="w-3 h-3 inline animate-pulse" />
+            <AlertTriangle className="w-3 h-3 inline" />
             <span>Patch Conflicts: {conflictCount}</span>
           </span>
         )}

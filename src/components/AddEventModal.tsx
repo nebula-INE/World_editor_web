@@ -14,6 +14,7 @@ interface AddEventModalProps {
   }) => void;
   entityNames: string[];
   relationRefs: string[];
+  secretIds?: string[];
 }
 
 export const AddEventModal: React.FC<AddEventModalProps> = ({
@@ -22,6 +23,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({
   onAdd,
   entityNames,
   relationRefs,
+  secretIds = [],
 }) => {
   const [timestamp, setTimestamp] = useState<number>(0);
   const [type, setType] = useState<string>('Event');
@@ -32,7 +34,29 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({
 
   if (!isOpen) return null;
 
-  const targetList = effectKind === 'entity_existence' ? entityNames : relationRefs;
+  const targetList = effectKind === 'relation_status' ? relationRefs : entityNames;
+
+  const getPlaceholder = () => {
+    switch (effectKind) {
+      case 'entity_existence': return '例: dead / confirmed';
+      case 'relation_status': return 'confirmed / hypothetical / rumor';
+      case 'location_move': return '例: 王都・大聖堂';
+      case 'knowledge_gain': return secretIds[0] ? `例: ${secretIds[0]}` : '秘密ID / タイトル';
+      case 'membership_join':
+      case 'membership_leave': return '例: Order';
+      default: return '';
+    }
+  };
+
+  const getValueLabel = () => {
+    switch (effectKind) {
+      case 'location_move': return '移動先の場所 (Location):';
+      case 'knowledge_gain': return '習得する秘密 (Secret ID):';
+      case 'membership_join':
+      case 'membership_leave': return '組織名 (Organization):';
+      default: return '新しい値 (New Value):';
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,8 +73,8 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-md shadow-2xl overflow-hidden animate-fadeIn">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-2.5 sm:p-4">
+      <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-md max-h-[92dvh] overflow-y-auto shadow-2xl animate-fadeIn">
         {/* Modal Header */}
         <div className="px-4 py-3 bg-[#15171C] border-b border-[#2F3440] flex items-center justify-between">
           <div className="flex items-center space-x-2 text-sm font-semibold text-gray-100">
@@ -73,7 +97,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({
               type="number"
               value={timestamp}
               onChange={(e) => setTimestamp(parseInt(e.target.value, 10) || 0)}
-              className="w-full bg-[#14161B] border border-[#2B2E36] rounded px-3 py-1.5 text-gray-100 font-mono outline-none focus:border-sky-500"
+              className="w-full bg-[#14161B] border border-[#2B2E36] rounded px-3 py-1.5 text-gray-100 font-mono tabular-nums outline-none focus:border-sky-500"
             />
           </div>
 
@@ -105,17 +129,24 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({
               onChange={(e) => {
                 const kind = e.target.value;
                 setEffectKind(kind);
-                if (kind === 'entity_existence') {
-                  setTarget(entityNames[0] || '');
-                  setValue('dead');
-                } else {
+                if (kind === 'relation_status') {
                   setTarget(relationRefs[0] || '');
                   setValue('confirmed');
+                } else {
+                  setTarget(entityNames[0] || '');
+                  if (kind === 'entity_existence') setValue('dead');
+                  else if (kind === 'location_move') setValue('');
+                  else if (kind === 'knowledge_gain') setValue(secretIds[0] || '');
+                  else setValue('');
                 }
               }}
               className="w-full bg-[#14161B] border border-[#2B2E36] rounded px-3 py-1.5 text-gray-100 outline-none focus:border-sky-500"
             >
               <option value="entity_existence">entity_existence (存在・生死)</option>
+              <option value="location_move">location_move (ロケーション移動)</option>
+              <option value="knowledge_gain">knowledge_gain (秘密・真相の習得)</option>
+              <option value="membership_join">membership_join (組織への加入)</option>
+              <option value="membership_leave">membership_leave (組織からの離脱)</option>
               <option value="relation_status">relation_status (関係の確からしさ)</option>
             </select>
           </div>
@@ -142,14 +173,22 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-gray-400 mb-1 font-medium">新しい値 (New Value):</label>
+            <label className="block text-gray-400 mb-1 font-medium">{getValueLabel()}</label>
             <input
               type="text"
               value={value}
+              list={effectKind === 'knowledge_gain' ? 'secret-id-datalist' : undefined}
               onChange={(e) => setValue(e.target.value)}
-              placeholder={effectKind === 'entity_existence' ? '例: dead / confirmed' : 'confirmed / hypothetical / rumor'}
+              placeholder={getPlaceholder()}
               className="w-full bg-[#14161B] border border-[#2B2E36] rounded px-3 py-1.5 text-gray-100 font-mono outline-none focus:border-sky-500"
             />
+            {effectKind === 'knowledge_gain' && secretIds.length > 0 && (
+              <datalist id="secret-id-datalist">
+                {secretIds.map(sid => (
+                  <option key={sid} value={sid} />
+                ))}
+              </datalist>
+            )}
           </div>
 
           {/* Footer actions */}
@@ -163,7 +202,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={targetList.length === 0}
+              disabled={targetList.length === 0 || !value.trim()}
               className="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white font-medium flex items-center space-x-1.5 transition-colors shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" />

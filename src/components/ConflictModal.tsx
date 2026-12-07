@@ -57,27 +57,27 @@ export const ConflictModal: React.FC<ConflictModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-2xl shadow-2xl overflow-hidden animate-fadeIn">
+    <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center z-50 p-2.5 sm:p-4">
+      <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden animate-fadeIn">
         {/* Modal Header */}
-        <div className="px-5 py-3.5 bg-[#15171C] border-b border-[#2F3440] flex items-center justify-between">
-          <div className="flex items-center space-x-2 text-sm font-semibold text-amber-300">
-            <AlertTriangle className="w-4 h-4 text-amber-400" />
-            <span>Conflict Resolution (§11 競合解決ダイアログ)</span>
+        <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-[#15171C] border-b border-[#2F3440] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center space-x-2 text-xs sm:text-sm font-semibold text-amber-300 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="truncate">Conflict Resolution (§11 競合解決)</span>
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-200 p-1 rounded hover:bg-[#252A36]"
+            className="text-gray-400 hover:text-gray-200 p-1 rounded hover:bg-[#252A36] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-5 space-y-4 text-xs text-gray-200">
+        <div className="p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 text-xs text-gray-200 overflow-y-auto">
           {/* Conflict list / pagination */}
-          <div className="flex items-center justify-between bg-[#14161B] p-2.5 rounded-lg border border-[#2B2E36]">
-            <div className="font-mono text-gray-300 font-semibold">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 bg-[#14161B] p-2.5 rounded-lg border border-[#2B2E36]">
+            <div className="font-mono text-gray-300 font-semibold break-all">
               Conflict {activeConflictIndex + 1} / {conflicts.length}: <span className="text-amber-400">{currentConflict.ref_key}</span> ({currentConflict.field})
             </div>
             <div className="text-[11px] text-gray-400 font-mono">
@@ -90,7 +90,7 @@ export const ConflictModal: React.FC<ConflictModalProps> = ({
           </p>
 
           {/* Comparison Cards */}
-          <div className="grid grid-cols-2 gap-3 font-mono">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono">
             {/* Original in Text */}
             <div className="bg-[#14161B] border border-sky-900/50 rounded-lg p-3 space-y-1.5">
               <div className="text-[11px] text-sky-400 font-semibold flex items-center space-x-1">

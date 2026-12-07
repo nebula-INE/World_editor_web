@@ -36,8 +36,8 @@ export const RelationEditModal: React.FC<RelationEditModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-md shadow-2xl overflow-hidden animate-fadeIn">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-2.5 sm:p-4">
+      <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-md max-h-[92dvh] overflow-y-auto shadow-2xl animate-fadeIn">
         {/* Modal Header */}
         <div className="px-4 py-3 bg-[#15171C] border-b border-[#2F3440] flex items-center justify-between">
           <div className="flex items-center space-x-2 text-sm font-semibold text-gray-100">

@@ -62,19 +62,19 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-150">
       <div className="w-full max-w-xl bg-neutral-900 border-l border-neutral-800 h-full flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-800 bg-neutral-950/80">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/80 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-semibold text-neutral-100 flex items-center gap-2">
-                <span>本文から世界設定を自動抽出</span>
-                <span className="text-xs font-normal text-emerald-400 font-mono">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex flex-wrap items-center gap-1.5">
+                <span className="truncate">本文から世界設定を自動抽出</span>
+                <span className="text-xs font-normal text-emerald-400 font-mono tabular-nums whitespace-nowrap">
                   ({uncommittedEntities.length + uncommittedRelations.length}件未登録)
                 </span>
               </h2>
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-neutral-400 truncate">
                 本文内の未登録登場人物や関係性を検知し、ワンクリックで世界線へ注入
               </p>
             </div>
@@ -82,19 +82,19 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors"
+            className="p-2 sm:p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Action strip */}
-        <div className="px-6 py-3 bg-neutral-950/40 border-b border-neutral-800 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 p-1 bg-neutral-950 rounded-lg text-xs">
+        <div className="px-4 sm:px-6 py-2.5 sm:py-3 bg-neutral-950/40 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1 p-1 bg-neutral-950 rounded-lg text-xs overflow-x-auto no-scrollbar max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab('entities')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
                 activeTab === 'entities'
                   ? 'bg-neutral-800 text-white shadow-xs'
                   : 'text-neutral-400 hover:text-neutral-200'
@@ -106,7 +106,7 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('relations')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
                 activeTab === 'relations'
                   ? 'bg-neutral-800 text-white shadow-xs'
                   : 'text-neutral-400 hover:text-neutral-200'
@@ -124,16 +124,16 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
                 onCommitAll(uncommittedEntities, uncommittedRelations);
                 setCommittedIds(new Set([...report.entityCandidates.map(e => e.id), ...report.relationCandidates.map(r => r.id)]));
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md text-xs font-semibold transition-colors shadow-sm"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md text-xs font-semibold transition-colors shadow-sm whitespace-nowrap"
             >
               <CheckCheck className="w-3.5 h-3.5" />
-              <span>すべて世界線に一括反映</span>
+              <span>すべて一括反映</span>
             </button>
           )}
         </div>
 
         {/* Content list */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
           {activeTab === 'entities' && (
             <>
               {uncommittedEntities.length === 0 ? (
@@ -150,14 +150,14 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
                       key={cand.id}
                       className="p-4 bg-neutral-950/70 border border-neutral-800 rounded-lg space-y-2.5 transition-colors hover:border-neutral-700"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-sm text-neutral-100">{cand.name}</span>
                             <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-neutral-800 text-neutral-400">
                               種別: {cand.type}
                             </span>
-                            <span className="text-[10px] text-emerald-400 font-mono">
+                            <span className="text-[10px] text-emerald-400 font-mono tabular-nums">
                               確度: {Math.round(cand.confidence * 100)}%
                             </span>
                           </div>
@@ -169,7 +169,7 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => handleEntityCommit(cand)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold transition-colors shrink-0 shadow-sm"
+                          className="flex items-center justify-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold transition-colors shrink-0 shadow-sm whitespace-nowrap"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>世界線に反映</span>
@@ -177,7 +177,7 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
                       </div>
 
                       {/* Layer selection & origin scene */}
-                      <div className="flex items-center justify-between pt-2 border-t border-neutral-900 text-xs text-neutral-400">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-900 text-xs text-neutral-400">
                         <div className="flex items-center gap-1.5">
                           <span>所属レイヤー:</span>
                           <select
@@ -217,9 +217,9 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
                     key={cand.id}
                     className="p-4 bg-neutral-950/70 border border-neutral-800 rounded-lg space-y-2.5 transition-colors hover:border-neutral-700"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-sm text-neutral-100">{cand.sourceName}</span>
                           <span className="text-cyan-400 font-semibold text-xs">→ [{cand.relType}] →</span>
                           <span className="font-bold text-sm text-neutral-100">{cand.targetName}</span>
@@ -232,7 +232,7 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRelationCommit(cand)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-semibold transition-colors shrink-0 shadow-sm"
+                        className="flex items-center justify-center gap-1 px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-semibold transition-colors shrink-0 shadow-sm whitespace-nowrap"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>関係性を追加</span>

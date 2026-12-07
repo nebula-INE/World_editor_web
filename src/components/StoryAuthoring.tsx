@@ -38,7 +38,11 @@ import {
   Share2,
   Undo2,
   Redo2,
-  Search
+  Search,
+  MapPin,
+  Network,
+  Zap,
+  Menu
 } from 'lucide-react';
 import { getLayerColor } from '../core/layers';
 import { getPovColor } from '../core/pov';
@@ -102,18 +106,34 @@ import {
   triggerFileDownload
 } from '../core/story-export';
 import { lintScriptConsistency, type ScriptLintIssue } from '../core/script-linter';
+import type { ContradictionDomain, QuickFixAction } from '../core/contradiction-compiler';
+import { executeQuickFix } from '../core/quick-fixes';
 import { ScriptAnalyticsModal } from './ScriptAnalyticsModal';
 import { WorldBibleModal } from './WorldBibleModal';
 import type { WorldModel } from '../core/models';
+import type { ParseResult } from '../core/parser';
 import type { WorldState, WorldStateEngine } from '../core/world_state';
 import type { Event as WorldEvent } from '../core/events';
+
+const STORY_DOMAIN_LABELS: Record<ContradictionDomain, string> = {
+  logic_temporal: '論理・時系列',
+  spatial_layer: '空間・レイヤー',
+  prose_attribute: '本文・属性',
+  epistemic_pov: '視点・秘密',
+};
 
 interface StoryAuthoringProps {
   onClose: () => void;
   worldModel?: WorldModel | WorldState;
+  parseResult?: ParseResult;
   engine?: WorldStateEngine | null;
   events?: WorldEvent[];
   allLayers?: string[];
+  externalStory?: AxralStoryV1 | null;
+  initialSelectedSceneId?: string | null;
+  onStoryChange?: (story: AxralStoryV1) => void;
+  onApplyQuickFix?: (fix: QuickFixAction) => void;
+  onOpenImpactMap?: (diagnosticId?: string | null) => void;
   onAddEntityToWorld?: (entityName: string, layer?: string) => void;
   onAddRelationToWorld?: (source: string, target: string, relType: string) => void;
   onAddBatchCodex?: (codexText: string) => void;
@@ -141,21 +161,42 @@ const BLOCK_TYPE_CONFIG: Record<StoryBlockType, { label: string; color: string; 
 export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
   onClose,
   worldModel,
+  parseResult,
   engine,
   events = [],
   allLayers = ['Su-ken', 'Kan-ken', 'An-ken', 'Ki-ken'],
+  externalStory,
+  initialSelectedSceneId,
+  onStoryChange,
+  onApplyQuickFix,
+  onOpenImpactMap,
   onAddEntityToWorld,
   onAddRelationToWorld,
   onAddBatchCodex
 }) => {
-  // Story State: Default with 3-act or blank
+  // Story State: Default with externalStory, localStorage, or 3-act template
   const [story, setStory] = useState<AxralStoryV1>(() => {
+    if (externalStory) return externalStory;
     try {
       const saved = localStorage.getItem('axral_active_story');
       if (saved) return parseStory(JSON.parse(saved));
     } catch {}
     return STORY_TEMPLATES[0].create('新しいシナリオ作品');
   });
+
+  // Ensure parent App stays aware of initial story when StoryAuthoring opens
+  useEffect(() => {
+    onStoryChange?.(story);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sync external story updates (e.g. from QuickFixes applied in BottomPanel or ImpactMapModal)
+  useEffect(() => {
+    if (externalStory && externalStory !== story) {
+      setStory(externalStory);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalStory]);
 
   const savedSnapshot = useRef<string>(serializeStoryFile(story));
   const isDirty = () => {
@@ -167,10 +208,25 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
   };
 
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(story.chapters[0]?.id ?? null);
-  const [selectedSceneId, setSelectedSceneId] = useState<string | null>(story.chapters[0]?.scenes[0]?.id ?? null);
+  const [selectedSceneId, setSelectedSceneId] = useState<string | null>(initialSelectedSceneId || story.chapters[0]?.scenes[0]?.id || null);
+
+  useEffect(() => {
+    if (!initialSelectedSceneId) return;
+    for (const ch of story.chapters) {
+      if (ch.scenes.some(s => s.id === initialSelectedSceneId)) {
+        setSelectedChapterId(ch.id);
+        setSelectedSceneId(initialSelectedSceneId);
+        break;
+      }
+    }
+  }, [initialSelectedSceneId, story.chapters]);
 
   // Active view tab in right pane: 'screenplay' | 'vertical' | 'consistency'
   const [previewTab, setPreviewTab] = useState<'screenplay' | 'vertical' | 'consistency'>('screenplay');
+
+  // Mobile/Tablet (< lg) Studio column switcher & menu drawer
+  const [mobileStudioTab, setMobileStudioTab] = useState<'outline' | 'editor' | 'preview'>('editor');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // View Mode: 'editor' (linear block editor) | 'corkboard' (Scrivener-style card board)
   const [viewMode, setViewMode] = useState<'editor' | 'corkboard'>('editor');
@@ -227,6 +283,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
       setHistoryIndex(historyIndex - 1);
       setStory(prev);
       localStorage.setItem('axral_active_story', JSON.stringify(prev));
+      onStoryChange?.(prev);
       setStatusMessage('操作を元に戻しました。');
     }
   };
@@ -237,17 +294,19 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
       setHistoryIndex(historyIndex + 1);
       setStory(next);
       localStorage.setItem('axral_active_story', JSON.stringify(next));
+      onStoryChange?.(next);
       setStatusMessage('操作をやり直しました。');
     }
   };
 
-  // Keyboard shortcut listener (Escape, Ctrl+K, Ctrl+Z, Ctrl+Y)
+  // Keyboard shortcut listener (Escape, Ctrl+K)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
       const mod = isMac ? e.metaKey : e.ctrlKey;
-      if (e.key === 'Escape' && isZenMode) {
-        setIsZenMode(false);
+      if (e.key === 'Escape') {
+        if (isMobileMenuOpen) setIsMobileMenuOpen(false);
+        if (isZenMode) setIsZenMode(false);
       } else if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsSemanticSearchOpen(prev => !prev);
@@ -255,7 +314,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isZenMode, historyIndex, storyHistory]);
+  }, [isZenMode, isMobileMenuOpen, historyIndex, storyHistory]);
 
   // Save to localStorage and push to history
   const mutateStory = (fn: (current: AxralStoryV1) => AxralStoryV1) => {
@@ -263,6 +322,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
       const next = fn(story);
       setStory(next);
       localStorage.setItem('axral_active_story', JSON.stringify(next));
+      onStoryChange?.(next);
       setStoryHistory(prev => {
         const sliced = prev.slice(0, historyIndex + 1);
         if (sliced.length >= 40) sliced.shift();
@@ -273,6 +333,19 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
     } catch (e) {
       setStatusMessage(e instanceof Error ? e.message : String(e));
     }
+  };
+
+  const handleQuickFixClick = (fix: QuickFixAction) => {
+    if (onApplyQuickFix) {
+      onApplyQuickFix(fix);
+      setStatusMessage(`修正を適用しました: ${fix.label}`);
+      return;
+    }
+    const res = executeQuickFix(fix, { editorText: '', events, story });
+    if (res.nextStory) {
+      mutateStory(() => res.nextStory!);
+    }
+    setStatusMessage(res.summary);
   };
 
   // Active Chapter and Scene
@@ -321,15 +394,17 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
     return inspectStoryCharacterConsistency(story, worldModel);
   }, [story, worldModel]);
 
-  // Real-time Script Inconsistency Linter (timeline & layer cross-verification)
+  // Real-time Script Inconsistency Linter (4-domain deterministic compiler)
   const scriptIssues = useMemo(() => {
     return lintScriptConsistency({
       story,
       worldModel: worldModel || { entities: {}, relations: {} } as any,
       engine: engine ?? null,
+      parseResult: parseResult ?? null,
+      events,
       allLayers
     });
-  }, [story, worldModel, engine, allLayers]);
+  }, [story, worldModel, engine, parseResult, events, allLayers]);
 
   const issuesByBlockId = useMemo(() => {
     const map = new Map<string, ScriptLintIssue[]>();
@@ -353,6 +428,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
     setStory(newDoc);
     savedSnapshot.current = serializeStoryFile(newDoc);
     localStorage.setItem('axral_active_story', JSON.stringify(newDoc));
+    onStoryChange?.(newDoc);
     setSelectedChapterId(newDoc.chapters[0]?.id ?? null);
     setSelectedSceneId(newDoc.chapters[0]?.scenes[0]?.id ?? null);
     setIsTemplateModalOpen(false);
@@ -379,6 +455,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
       setStory(parsed);
       savedSnapshot.current = serializeStoryFile(parsed);
       localStorage.setItem('axral_active_story', JSON.stringify(parsed));
+      onStoryChange?.(parsed);
       setSelectedChapterId(parsed.chapters[0]?.id ?? null);
       setSelectedSceneId(parsed.chapters[0]?.scenes[0]?.id ?? null);
       setStatusMessage(`読み込みました: ${file.name}`);
@@ -432,7 +509,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-[#111317] text-gray-200 select-none font-sans">
+    <div className="fixed inset-0 z-[100] h-[100dvh] w-full min-w-0 flex flex-col bg-[#111317] text-gray-200 select-none font-sans overflow-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -442,37 +519,37 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
       />
 
       {/* Top Header */}
-      <header className="flex h-14 items-center justify-between border-b border-[#2B2E36] bg-[#16181D] px-4 shrink-0">
+      <header className="relative flex h-12 lg:h-14 items-center justify-between gap-2 border-b border-[#2B2E36] bg-[#16181D] px-2.5 lg:px-4 shrink-0">
         {/* Left: Branding, Title & Genre */}
-        <div className="flex items-center space-x-3 min-w-0">
-          <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2 lg:space-x-3 min-w-0 flex-1 lg:flex-initial">
+          <div className="flex items-center space-x-2 shrink-0">
             <span className="flex h-7 w-7 items-center justify-center rounded bg-gradient-to-br from-indigo-500 to-purple-600 text-xs font-bold text-white shadow">
               劇
             </span>
-            <div className="hidden sm:block">
+            <div className="hidden xl:block">
               <span className="font-semibold text-sm tracking-wide text-white">Axral Story Studio</span>
               <span className="text-[11px] text-gray-400 block -mt-0.5">台本・シナリオ執筆エンジン</span>
             </div>
           </div>
 
-          <div className="h-5 w-[1px] bg-[#2d313b] hidden md:block" />
+          <div className="h-5 w-[1px] bg-[#2d313b] hidden xl:block shrink-0" />
 
           {/* Inline Title & Kind Editor */}
-          <div className="flex items-center space-x-2 min-w-0">
+          <div className="flex items-center gap-1.5 lg:space-x-2 min-w-0 flex-1 lg:flex-initial">
             <input
               type="text"
               aria-label="作品タイトル"
               value={story.title}
               onChange={e => mutateStory(s => ({ ...s, title: e.target.value }))}
               placeholder="無題の作品"
-              className="w-40 sm:w-56 md:w-64 rounded border border-[#343842] bg-[#1d2027] px-2.5 py-1 text-sm font-medium text-white focus:border-indigo-500 focus:outline-none"
+              className="flex-1 min-w-0 lg:flex-initial lg:w-48 xl:w-60 rounded border border-[#343842] bg-[#1d2027] px-2 py-1 text-xs lg:text-sm font-medium text-white focus:border-indigo-500 focus:outline-none"
             />
 
             <select
               aria-label="作品ジャンル・種別"
               value={story.kind}
               onChange={e => mutateStory(s => ({ ...s, kind: e.target.value as WorkKind }))}
-              className="rounded border border-[#343842] bg-[#1d2027] px-2 py-1 text-xs text-indigo-300 font-medium focus:border-indigo-500 focus:outline-none"
+              className="hidden lg:block rounded border border-[#343842] bg-[#1d2027] px-2 py-1 text-xs text-indigo-300 font-medium focus:border-indigo-500 focus:outline-none shrink-0"
             >
               {WORK_KINDS.map(kind => (
                 <option key={kind} value={kind}>
@@ -483,12 +560,12 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
           </div>
         </div>
 
-        {/* Center: View Mode Switcher & Quick Stats */}
-        <div className="flex items-center space-x-3">
+        {/* Center: Desktop View Mode Switcher & Quick Stats */}
+        <div className="hidden lg:flex items-center space-x-3 shrink-0">
           <div className="flex items-center space-x-1 bg-[#1a1d24] border border-[#2d323e] rounded p-0.5">
             <button
               onClick={() => setViewMode('editor')}
-              className={`flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
+              className={`flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
                 viewMode === 'editor'
                   ? 'bg-indigo-600 text-white shadow'
                   : 'text-gray-400 hover:text-gray-200'
@@ -500,7 +577,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
             </button>
             <button
               onClick={() => setViewMode('corkboard')}
-              className={`flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
+              className={`flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
                 viewMode === 'corkboard'
                   ? 'bg-cyan-600 text-white shadow'
                   : 'text-gray-400 hover:text-gray-200'
@@ -514,22 +591,22 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
 
           {!isZenMode && (
             <div className="hidden 2xl:flex items-center space-x-4 text-xs text-gray-400">
-              <span>文字数: <strong className="text-gray-200 font-mono">{stats.charCount.toLocaleString()}</strong> 字</span>
-              <span>章: <strong className="text-gray-200 font-mono">{stats.chapterCount}</strong></span>
-              <span>シーン: <strong className="text-gray-200 font-mono">{stats.sceneCount}</strong></span>
-              <span>セリフ: <strong className="text-gray-200 font-mono">{stats.dialogueCount}</strong></span>
+              <span>文字数: <strong className="text-gray-200 font-mono tabular-nums">{stats.charCount.toLocaleString()}</strong> 字</span>
+              <span>章: <strong className="text-gray-200 font-mono tabular-nums">{stats.chapterCount}</strong></span>
+              <span>シーン: <strong className="text-gray-200 font-mono tabular-nums">{stats.sceneCount}</strong></span>
+              <span>セリフ: <strong className="text-gray-200 font-mono tabular-nums">{stats.dialogueCount}</strong></span>
             </div>
           )}
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center space-x-2 shrink-0">
+        <div className="flex items-center gap-1.5 lg:space-x-1.5 shrink-0">
           {/* Story Undo / Redo */}
           <div className="flex items-center bg-[#1a1d24] border border-[#2d323e] rounded p-0.5 space-x-0.5">
             <button
               onClick={handleStoryUndo}
               disabled={historyIndex <= 0}
-              className="p-1 rounded text-gray-300 hover:text-white hover:bg-[#252830] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1 text-[11px]"
+              className="p-1.5 lg:p-1 rounded text-gray-300 hover:text-white hover:bg-[#252830] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1 text-[11px]"
               title="操作を元に戻す"
             >
               <Undo2 className="w-3.5 h-3.5" />
@@ -537,141 +614,171 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
             <button
               onClick={handleStoryRedo}
               disabled={historyIndex >= storyHistory.length - 1}
-              className="p-1 rounded text-gray-300 hover:text-white hover:bg-[#252830] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1 text-[11px]"
+              className="p-1.5 lg:p-1 rounded text-gray-300 hover:text-white hover:bg-[#252830] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1 text-[11px]"
               title="操作をやり直す"
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Semantic Search Button */}
-          <button
-            onClick={() => setIsSemanticSearchOpen(true)}
-            className="flex items-center space-x-1.5 rounded border border-[#343b4b] bg-[#1a1d24] px-2 py-1 text-xs text-neutral-300 hover:text-white hover:bg-[#242833] transition-colors"
-            title="世界設定・過去シーン・伏線の横断セマンティック類似検索 (Ctrl+K)"
-          >
-            <Search className="h-3.5 w-3.5 text-cyan-400" />
-            <span className="hidden xl:inline">検索</span>
-          </button>
-
-          {/* World Setting Auto-Extractor Button */}
-          <button
-            onClick={() => setIsExtractorOpen(true)}
-            className="flex items-center space-x-1.5 rounded border border-emerald-700/60 bg-emerald-950/60 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/60 transition-colors"
-            title="本文から未登録キャラや人間関係を自動抽出して世界線Codexに反映"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="hidden md:inline">設定自動抽出</span>
-            {extractionReport.totalCandidates > 0 && (
-              <span className="font-mono text-[10px] bg-emerald-800 px-1.5 py-0.2 rounded text-emerald-100 font-bold">
-                {extractionReport.totalCandidates}
-              </span>
-            )}
-          </button>
-
-          {/* Foreshadowing Plot Flag Drawer Button */}
-          <button
-            onClick={() => setIsForeshadowingDrawerOpen(true)}
-            className="flex items-center space-x-1.5 rounded border border-amber-700/60 bg-amber-950/60 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-900/60 transition-colors"
-            title="伏線・プロットフラグの仕込みと回収を管理"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-            <span className="hidden md:inline">伏線フラグ</span>
-            <span className="font-mono text-[10px] bg-amber-900/80 px-1.5 py-0.2 rounded text-amber-200">
-              {foreshadowingItems.filter(f => f.status === 'open').length}
-            </span>
-          </button>
-
-          {/* Dynamic Relationship Web Button */}
-          <button
-            onClick={() => setIsRelationshipModalOpen(true)}
-            className="flex items-center space-x-1.5 rounded border border-cyan-700/60 bg-cyan-950/60 px-2.5 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-900/60 transition-colors"
-            title="時間軸と連動する人物・勢力ダイナミック相関図を表示"
-          >
-            <Share2 className="h-3.5 w-3.5 text-cyan-400" />
-            <span className="hidden md:inline">動的相関図</span>
-          </button>
-
-          {/* Real-time Inconsistency Linter Indicator */}
-          {scriptIssues.length > 0 && (
-            <div
-              className="hidden lg:flex items-center space-x-1 px-2.5 py-1 rounded bg-amber-950/60 border border-amber-600/70 text-amber-300 text-xs font-semibold cursor-pointer"
-              title={`世界観・設定との不整合が${scriptIssues.length}件検知されています（各ブロックの警告バッジで解消可能）`}
+          {/* Desktop Action Cluster */}
+          <div className="hidden lg:flex items-center gap-1.5">
+            {/* Semantic Search Button */}
+            <button
+              onClick={() => setIsSemanticSearchOpen(true)}
+              className="flex items-center space-x-1 rounded border border-[#343b4b] bg-[#1a1d24] px-2 py-1 text-xs text-neutral-300 hover:text-white hover:bg-[#242833] transition-colors whitespace-nowrap"
+              title="世界設定・過去シーン・伏線の横断セマンティック類似検索 (Ctrl+K)"
             >
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-              <span>設定警告: {scriptIssues.length}件</span>
-            </div>
-          )}
+              <Search className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="hidden xl:inline">検索</span>
+            </button>
 
-          {/* Analytics Dashboard Button */}
-          <button
-            onClick={() => setIsAnalyticsOpen(true)}
-            className="flex items-center space-x-1.5 rounded border border-indigo-700/60 bg-indigo-950/60 px-2.5 py-1 text-xs font-medium text-indigo-200 hover:bg-indigo-900/60 transition-colors"
-            title="文字数比率、セリフシェア、シーン登場マトリクスを表示"
-          >
-            <BarChart2 className="h-3.5 w-3.5 text-indigo-400" />
-            <span className="hidden md:inline">執筆統計</span>
-          </button>
+            {/* World Setting Auto-Extractor Button */}
+            <button
+              onClick={() => setIsExtractorOpen(true)}
+              className="flex items-center space-x-1 rounded border border-emerald-700/60 bg-emerald-950/60 px-2 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/60 transition-colors whitespace-nowrap"
+              title="本文から未登録キャラや人間関係を自動抽出して世界線Codexに反映"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="hidden xl:inline">設定自動抽出</span>
+              {extractionReport.totalCandidates > 0 && (
+                <span className="font-mono text-[10px] bg-emerald-800 px-1.5 py-0.2 rounded text-emerald-100 font-bold tabular-nums">
+                  {extractionReport.totalCandidates}
+                </span>
+              )}
+            </button>
 
-          {/* World Bible Wiki Modal Button */}
-          <button
-            onClick={() => setIsWorldBibleOpen(true)}
-            className="flex items-center space-x-1.5 rounded border border-cyan-700/60 bg-cyan-950/60 px-2.5 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-900/60 transition-colors"
-            title="世界観・名鑑・年表の設定資料集（Wiki形式）を閲覧・エクスポート"
-          >
-            <BookOpen className="h-3.5 w-3.5 text-cyan-400" />
-            <span className="hidden md:inline">設定資料集</span>
-          </button>
+            {/* Foreshadowing Plot Flag Drawer Button */}
+            <button
+              onClick={() => setIsForeshadowingDrawerOpen(true)}
+              className="flex items-center space-x-1 rounded border border-amber-700/60 bg-amber-950/60 px-2 py-1 text-xs font-medium text-amber-200 hover:bg-amber-900/60 transition-colors whitespace-nowrap"
+              title="伏線・プロットフラグの仕込みと回収を管理"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+              <span className="hidden xl:inline">伏線フラグ</span>
+              <span className="font-mono text-[10px] bg-amber-900/80 px-1.5 py-0.2 rounded text-amber-200 tabular-nums">
+                {foreshadowingItems.filter(f => f.status === 'open').length}
+              </span>
+            </button>
 
-          {/* Zen Mode Toggle */}
-          <button
-            onClick={() => setIsZenMode(prev => !prev)}
-            className={`flex items-center space-x-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
-              isZenMode
-                ? 'bg-amber-600 text-white shadow'
-                : 'border border-[#343842] bg-[#22252c] text-gray-300 hover:bg-[#2c3039]'
-            }`}
-            title={isZenMode ? "通常表示に戻る (Esc)" : "執筆集中モード（余白を広げ集中執筆）"}
-          >
-            {isZenMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{isZenMode ? '集中解除' : '集中モード'}</span>
-          </button>
+            {/* Dynamic Relationship Web Button */}
+            <button
+              onClick={() => setIsRelationshipModalOpen(true)}
+              className="flex items-center space-x-1 rounded border border-cyan-700/60 bg-cyan-950/60 px-2 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-900/60 transition-colors whitespace-nowrap"
+              title="時間軸と連動する人物・勢力ダイナミック相関図を表示"
+            >
+              <Share2 className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="hidden xl:inline">動的相関図</span>
+            </button>
 
-          <button
-            onClick={() => setIsTemplateModalOpen(true)}
-            className="hidden sm:flex items-center space-x-1.5 rounded border border-indigo-700/60 bg-indigo-950/60 px-2.5 py-1 text-xs font-medium text-indigo-200 hover:bg-indigo-900/60 transition-colors"
-            title="起承転結・三幕構成・マダミス等のテンプレートから選ぶ"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
-            <span>構成テンプレ</span>
-          </button>
+            {/* Real-time Inconsistency Linter Indicator */}
+            {scriptIssues.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenImpactMap) {
+                    onOpenImpactMap(scriptIssues[0]?.id || null);
+                  } else {
+                    setPreviewTab('consistency');
+                  }
+                }}
+                className="flex items-center space-x-1 px-2 py-1 rounded bg-amber-950/60 border border-amber-600/70 text-amber-300 hover:bg-amber-900/50 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+                title={`世界観・設定との不整合が${scriptIssues.length}件検知されています（クリックで検証・影響マップを表示）`}
+              >
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+                <span className="tabular-nums">警告:{scriptIssues.length}</span>
+              </button>
+            )}
 
-          <button
-            onClick={handleOpenFile}
-            className="hidden sm:flex items-center space-x-1 rounded border border-[#343842] bg-[#22252c] px-2.5 py-1 text-xs text-gray-300 hover:bg-[#2c3039]"
-            title=".axral-story.jsonファイルを開く"
-          >
-            <FolderOpen className="h-3.5 w-3.5 text-sky-400" />
-            <span>開く</span>
-          </button>
+            {/* Analytics Dashboard Button */}
+            <button
+              onClick={() => setIsAnalyticsOpen(true)}
+              className="flex items-center space-x-1 rounded border border-indigo-700/60 bg-indigo-950/60 px-2 py-1 text-xs font-medium text-indigo-200 hover:bg-indigo-900/60 transition-colors whitespace-nowrap"
+              title="文字数比率、セリフシェア、シーン登場マトリクスを表示"
+            >
+              <BarChart2 className="h-3.5 w-3.5 text-indigo-400" />
+              <span className="hidden xl:inline">統計</span>
+            </button>
+
+            {/* World Bible Wiki Modal Button */}
+            <button
+              onClick={() => setIsWorldBibleOpen(true)}
+              className="flex items-center space-x-1 rounded border border-cyan-700/60 bg-cyan-950/60 px-2 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-900/60 transition-colors whitespace-nowrap"
+              title="世界観・名鑑・年表の設定資料集（Wiki形式）を閲覧・エクスポート"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="hidden xl:inline">資料集</span>
+            </button>
+
+            {/* Zen Mode Toggle */}
+            <button
+              onClick={() => setIsZenMode(prev => !prev)}
+              className={`flex items-center space-x-1 rounded px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                isZenMode
+                  ? 'bg-amber-600 text-white shadow'
+                  : 'border border-[#343842] bg-[#22252c] text-gray-300 hover:bg-[#2c3039]'
+              }`}
+              title={isZenMode ? "通常表示に戻る (Esc)" : "執筆集中モード（余白を広げ集中執筆）"}
+            >
+              {isZenMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              <span className="hidden xl:inline">{isZenMode ? '集中解除' : '集中'}</span>
+            </button>
+
+            <button
+              onClick={() => setIsTemplateModalOpen(true)}
+              className="flex items-center space-x-1 rounded border border-indigo-700/60 bg-indigo-950/60 px-2 py-1 text-xs font-medium text-indigo-200 hover:bg-indigo-900/60 transition-colors whitespace-nowrap"
+              title="起承転結・三幕構成・マダミス等のテンプレートから選ぶ"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+              <span className="hidden xl:inline">構成テンプレ</span>
+            </button>
+
+            <button
+              onClick={handleOpenFile}
+              className="flex items-center space-x-1 rounded border border-[#343842] bg-[#22252c] px-2 py-1 text-xs text-gray-300 hover:bg-[#2c3039] whitespace-nowrap"
+              title=".axral-story.jsonファイルを開く"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-sky-400" />
+              <span className="hidden xl:inline">開く</span>
+            </button>
+          </div>
 
           <button
             onClick={handleSaveFile}
-            className="flex items-center space-x-1 rounded border border-emerald-800/60 bg-emerald-950/50 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/60"
+            className="flex items-center space-x-1 rounded border border-emerald-800/60 bg-emerald-950/50 px-2 lg:px-2.5 py-1.5 lg:py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/60 whitespace-nowrap"
             title=".axral-story.jsonとして保存・ダウンロード"
           >
             <Save className="h-3.5 w-3.5 text-emerald-400" />
-            <span>保存</span>
+            <span className="hidden sm:inline">保存</span>
           </button>
 
-          {/* Export Modal Launcher */}
+          {/* Export Modal Launcher (Desktop; inside menu on mobile) */}
           <button
             onClick={() => setIsExportModalOpen(true)}
-            className="flex items-center space-x-1 rounded border border-amber-700/60 bg-amber-950/50 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-900/60"
+            className="hidden lg:flex items-center space-x-1 rounded border border-amber-700/60 bg-amber-950/50 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-900/60 whitespace-nowrap"
             title="台本清書・小説・CSV・印刷など各種エクスポート"
           >
             <Download className="h-3.5 w-3.5 text-amber-400" />
             <span>エクスポート</span>
+          </button>
+
+          {/* Mobile/Tablet Tools Menu Toggle (< lg) */}
+          <button
+            type="button"
+            data-testid="studio-mobile-menu-btn"
+            onClick={() => setIsMobileMenuOpen(prev => !prev)}
+            className={`lg:hidden relative flex items-center justify-center p-1.5 rounded border text-xs transition-colors ${
+              isMobileMenuOpen
+                ? 'bg-indigo-600 border-indigo-500 text-white'
+                : 'bg-[#1a1d24] border-[#2d323e] text-gray-200 hover:bg-[#252830]'
+            }`}
+            title="スタジオツールメニュー"
+            aria-label="スタジオツールメニュー"
+          >
+            {isMobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {!isMobileMenuOpen && (scriptIssues.length > 0 || extractionReport.totalCandidates > 0) && (
+              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400" />
+            )}
           </button>
 
           <button
@@ -680,22 +787,217 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                 onClose();
               }
             }}
-            className="flex items-center space-x-1 rounded border border-red-900/40 bg-red-950/30 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/50"
+            className="flex items-center space-x-1 rounded border border-red-900/40 bg-red-950/30 px-2 lg:px-2.5 py-1.5 lg:py-1 text-xs text-red-300 hover:bg-red-900/50 whitespace-nowrap"
             title="閉じる"
           >
             <X className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">閉じる</span>
           </button>
         </div>
+
+        {/* Mobile/Tablet Slide-Down Studio Tools Drawer */}
+        {isMobileMenuOpen && (
+          <div
+            data-testid="studio-mobile-drawer"
+            className="lg:hidden fixed inset-x-0 top-12 bottom-0 z-[105] bg-[#12151B]/95 backdrop-blur-sm overflow-y-auto p-3 space-y-3"
+          >
+            {/* WorkKind & Mode Switch */}
+            <div className="rounded-lg border border-[#2B2E36] bg-[#181B22] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-gray-400">作品種別</span>
+                <select
+                  aria-label="作品ジャンル・種別（モバイル）"
+                  value={story.kind}
+                  onChange={e => mutateStory(s => ({ ...s, kind: e.target.value as WorkKind }))}
+                  className="flex-1 max-w-[220px] rounded border border-[#343842] bg-[#1d2027] px-2 py-1.5 text-xs text-indigo-300 font-medium focus:border-indigo-500 focus:outline-none"
+                >
+                  {WORK_KINDS.map(kind => (
+                    <option key={kind} value={kind}>
+                      {WORK_KIND_LABELS[kind]?.label ?? kind}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                <button
+                  onClick={() => {
+                    setViewMode('editor');
+                    setMobileStudioTab('editor');
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-2 rounded text-xs font-semibold ${
+                    viewMode === 'editor' ? 'bg-indigo-600 text-white' : 'bg-[#22252E] text-gray-300'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>エディタモード</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setViewMode('corkboard');
+                    setMobileStudioTab('editor');
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-2 rounded text-xs font-semibold ${
+                    viewMode === 'corkboard' ? 'bg-cyan-600 text-white' : 'bg-[#22252E] text-gray-300'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>コルクボード</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Studio Stats Summary */}
+            <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-[#2B2E36] bg-[#181B22] p-2.5 text-center text-[11px]">
+              <div>
+                <div className="text-gray-400">文字数</div>
+                <div className="font-mono font-semibold text-white tabular-nums">{stats.charCount.toLocaleString()}</div>
+              </div>
+              <div>
+                <div className="text-gray-400">章</div>
+                <div className="font-mono font-semibold text-white tabular-nums">{stats.chapterCount}</div>
+              </div>
+              <div>
+                <div className="text-gray-400">シーン</div>
+                <div className="font-mono font-semibold text-white tabular-nums">{stats.sceneCount}</div>
+              </div>
+              <div>
+                <div className="text-gray-400">台詞</div>
+                <div className="font-mono font-semibold text-white tabular-nums">{stats.dialogueCount}</div>
+              </div>
+            </div>
+
+            {/* Worldbuilding & Analysis Tools */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => { setIsSemanticSearchOpen(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center gap-2 rounded-lg border border-[#343b4b] bg-[#1a1d24] px-3 py-2.5 text-xs text-neutral-200"
+              >
+                <Search className="h-4 w-4 text-cyan-400 shrink-0" />
+                <span>横断検索</span>
+              </button>
+
+              <button
+                onClick={() => { setIsExtractorOpen(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center justify-between rounded-lg border border-emerald-700/60 bg-emerald-950/40 px-3 py-2.5 text-xs text-emerald-200"
+              >
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>設定自動抽出</span>
+                </span>
+                {extractionReport.totalCandidates > 0 && (
+                  <span className="font-mono text-[10px] bg-emerald-800 px-1.5 py-0.5 rounded font-bold tabular-nums">
+                    {extractionReport.totalCandidates}
+                  </span>
+                )}
+              </button>
+
+              <button
+                onClick={() => { setIsForeshadowingDrawerOpen(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center justify-between rounded-lg border border-amber-700/60 bg-amber-950/40 px-3 py-2.5 text-xs text-amber-200"
+              >
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-amber-400 shrink-0" />
+                  <span>伏線フラグ</span>
+                </span>
+                <span className="font-mono text-[10px] bg-amber-900/80 px-1.5 py-0.5 rounded tabular-nums">
+                  {foreshadowingItems.filter(f => f.status === 'open').length}
+                </span>
+              </button>
+
+              <button
+                onClick={() => { setIsRelationshipModalOpen(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center gap-2 rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-3 py-2.5 text-xs text-cyan-200"
+              >
+                <Share2 className="h-4 w-4 text-cyan-400 shrink-0" />
+                <span>動的相関図</span>
+              </button>
+
+              <button
+                onClick={() => { setIsAnalyticsOpen(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center gap-2 rounded-lg border border-indigo-700/60 bg-indigo-950/40 px-3 py-2.5 text-xs text-indigo-200"
+              >
+                <BarChart2 className="h-4 w-4 text-indigo-400 shrink-0" />
+                <span>執筆統計</span>
+              </button>
+
+              <button
+                onClick={() => { setIsWorldBibleOpen(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center gap-2 rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-3 py-2.5 text-xs text-cyan-200"
+              >
+                <BookOpen className="h-4 w-4 text-cyan-400 shrink-0" />
+                <span>設定資料集</span>
+              </button>
+
+              {scriptIssues.length > 0 && (
+                <button
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    if (onOpenImpactMap) {
+                      onOpenImpactMap(scriptIssues[0]?.id || null);
+                    } else {
+                      setPreviewTab('consistency');
+                      setMobileStudioTab('preview');
+                    }
+                  }}
+                  className="col-span-2 flex items-center justify-between rounded-lg border border-amber-600/70 bg-amber-950/50 px-3 py-2.5 text-xs font-semibold text-amber-200"
+                >
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+                    <span>設定との不整合・影響マップを確認</span>
+                  </span>
+                  <span className="font-mono tabular-nums">{scriptIssues.length}件</span>
+                </button>
+              )}
+            </div>
+
+            {/* File, Templates & Focus Actions */}
+            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#2B2E36]">
+              <button
+                onClick={() => { setIsZenMode(prev => !prev); setIsMobileMenuOpen(false); }}
+                className="flex items-center gap-2 rounded-lg border border-[#343842] bg-[#1e212a] px-3 py-2.5 text-xs text-gray-200"
+              >
+                {isZenMode ? <Minimize2 className="h-4 w-4 text-amber-400" /> : <Maximize2 className="h-4 w-4 text-amber-400" />}
+                <span>{isZenMode ? '集中解除' : '集中モード'}</span>
+              </button>
+
+              <button
+                onClick={() => { setIsTemplateModalOpen(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center gap-2 rounded-lg border border-indigo-700/60 bg-indigo-950/40 px-3 py-2.5 text-xs text-indigo-200"
+              >
+                <Sparkles className="h-4 w-4 text-indigo-400" />
+                <span>構成テンプレ</span>
+              </button>
+
+              <button
+                onClick={() => { setIsMobileMenuOpen(false); handleOpenFile(); }}
+                className="flex items-center gap-2 rounded-lg border border-[#343842] bg-[#1e212a] px-3 py-2.5 text-xs text-gray-200"
+              >
+                <FolderOpen className="h-4 w-4 text-sky-400" />
+                <span>ファイルを開く</span>
+              </button>
+
+              <button
+                onClick={() => { setIsExportModalOpen(true); setIsMobileMenuOpen(false); }}
+                className="flex items-center gap-2 rounded-lg border border-amber-700/60 bg-amber-950/40 px-3 py-2.5 text-xs font-medium text-amber-200"
+              >
+                <Download className="h-4 w-4 text-amber-400" />
+                <span>各種エクスポート</span>
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* Main Studio Workspace: 3 Columns (or 1 wide column in Zen mode) */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      {/* Main Studio Workspace: 3 Columns on lg+ (or 1 switched column on < lg / Zen mode) */}
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* ========================================================= */}
-        {/* Left Column: Chapters & Scenes Navigation (260px)         */}
+        {/* Left Column: Chapters & Scenes Navigation (260px on lg+)  */}
         {/* ========================================================= */}
         {!isZenMode && (
-          <aside className="w-64 border-r border-[#2B2E36] bg-[#14161B] flex flex-col shrink-0">
+          <aside className={`${mobileStudioTab === 'outline' ? 'flex w-full' : 'hidden'} lg:flex lg:w-64 lg:border-r border-[#2B2E36] bg-[#14161B] flex-col shrink-0 min-h-0`}>
             {/* Header of Nav */}
             <div className="flex items-center justify-between border-b border-[#2B2E36] px-3 py-2.5 bg-[#181B20]">
               <div className="flex items-center space-x-1.5 text-xs font-semibold text-gray-300">
@@ -798,11 +1100,12 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                             onClick={() => {
                               setSelectedChapterId(chap.id);
                               setSelectedSceneId(sc.id);
+                              setMobileStudioTab('editor');
                             }}
                             style={{
                               borderLeft: `3px solid ${povStyle.color}`
                             }}
-                            className={`group flex items-center justify-between rounded-r px-2 py-1.5 cursor-pointer text-xs transition-colors ${
+                            className={`group flex items-center justify-between rounded-r px-2 py-2 lg:py-1.5 cursor-pointer text-xs transition-colors ${
                               isScActive
                                 ? 'bg-indigo-600 text-white font-medium shadow-sm'
                                 : 'text-gray-300 hover:bg-[#232731]'
@@ -837,9 +1140,9 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                                   e.stopPropagation();
                                   mutateStory(s => reorderScene(s, sc.id, sIdx - 1));
                                 }}
-                                className="p-0.5 rounded opacity-0 group-hover:opacity-100 hover:text-white disabled:opacity-0"
+                                className="p-1 lg:p-0.5 rounded opacity-100 lg:opacity-0 lg:group-hover:opacity-100 hover:text-white disabled:opacity-20 lg:disabled:opacity-0"
                               >
-                                <ChevronUp className="h-2.5 w-2.5" />
+                                <ChevronUp className="h-3 w-3 lg:h-2.5 lg:w-2.5" />
                               </button>
                               <button
                                 title="シーンを下へ"
@@ -848,9 +1151,9 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                                   e.stopPropagation();
                                   mutateStory(s => reorderScene(s, sc.id, sIdx + 1));
                                 }}
-                                className="p-0.5 rounded opacity-0 group-hover:opacity-100 hover:text-white disabled:opacity-0"
+                                className="p-1 lg:p-0.5 rounded opacity-100 lg:opacity-0 lg:group-hover:opacity-100 hover:text-white disabled:opacity-20 lg:disabled:opacity-0"
                               >
-                                <ChevronDown className="h-2.5 w-2.5" />
+                                <ChevronDown className="h-3 w-3 lg:h-2.5 lg:w-2.5" />
                               </button>
 
                               <button
@@ -864,11 +1167,11 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                                     }
                                   }
                                 }}
-                                className={`p-0.5 rounded opacity-0 group-hover:opacity-100 hover:text-red-400 ${
+                                className={`p-1 lg:p-0.5 rounded opacity-100 lg:opacity-0 lg:group-hover:opacity-100 hover:text-red-400 ${
                                   isScActive ? 'hover:bg-indigo-700' : 'hover:bg-[#2c313d]'
                                 }`}
                               >
-                                <Trash2 className="h-2.5 w-2.5" />
+                                <Trash2 className="h-3 w-3 lg:h-2.5 lg:w-2.5" />
                               </button>
                             </div>
                           </div>
@@ -882,8 +1185,9 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                           mutateStory(s => addScene(s, chap.id, newScId, `シーン ${chap.scenes.length + 1}`));
                           setSelectedChapterId(chap.id);
                           setSelectedSceneId(newScId);
+                          setMobileStudioTab('editor');
                         }}
-                        className="w-full flex items-center justify-center space-x-1 rounded border border-dashed border-[#343844] py-1 text-[11px] text-gray-400 hover:text-indigo-300 hover:border-indigo-600/60 hover:bg-[#1f232c] transition-colors mt-1"
+                        className="w-full flex items-center justify-center space-x-1 rounded border border-dashed border-[#343844] py-1.5 lg:py-1 text-[11px] text-gray-400 hover:text-indigo-300 hover:border-indigo-600/60 hover:bg-[#1f232c] transition-colors mt-1"
                       >
                         <Plus className="h-3 w-3" />
                         <span>シーンを追加</span>
@@ -899,7 +1203,18 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
         {/* ========================================================= */}
         {/* Center Column: Block Editor & Production Palette (flex-1) */}
         {/* ========================================================= */}
-        <main className={`flex-1 min-w-0 flex flex-col bg-[#111317] ${isZenMode ? 'max-w-4xl mx-auto w-full border-x border-[#2B2E36]' : ''}`}>
+        <main className={`${isZenMode || mobileStudioTab === 'editor' ? 'flex w-full' : 'hidden'} lg:flex flex-1 min-w-0 min-h-0 flex-col bg-[#111317] ${isZenMode ? 'max-w-4xl mx-auto w-full lg:border-x border-[#2B2E36]' : ''}`}>
+          {isZenMode && (
+            <div className="lg:hidden flex items-center justify-between px-3 py-1.5 border-b border-[#2B2E36] bg-[#16181E] text-xs">
+              <span className="text-amber-300 font-medium">集中モード中</span>
+              <button
+                onClick={() => setIsZenMode(false)}
+                className="px-2 py-1 rounded bg-amber-600 text-white text-[11px] font-semibold"
+              >
+                集中解除
+              </button>
+            </div>
+          )}
           {viewMode === 'corkboard' ? (
             <SceneCorkboard
               story={story}
@@ -909,6 +1224,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
               onOpenSceneInEditor={(scId) => {
                 setSelectedSceneId(scId);
                 setViewMode('editor');
+                setMobileStudioTab('editor');
               }}
               onAddScene={(chapId) => {
                 const newScId = uid();
@@ -950,10 +1266,10 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
           ) : currentScene ? (
             <>
               {/* Scene Info & Quick Insertion Toolbar */}
-              <div className="border-b border-[#2B2E36] bg-[#16181E] p-3 space-y-2">
+              <div className="border-b border-[#2B2E36] bg-[#16181E] p-2.5 sm:p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center space-x-2 flex-1 min-w-[200px]">
-                    <span className="text-xs text-indigo-400 font-semibold uppercase">
+                  <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                    <span className="text-xs text-indigo-400 font-semibold uppercase whitespace-nowrap">
                       {currentChapter?.title} /
                     </span>
                     <input
@@ -962,7 +1278,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                       value={currentScene.title}
                       onChange={e => mutateStory(s => renameScene(s, currentScene.id, e.target.value))}
                       placeholder="シーン名を入力"
-                      className="rounded border border-[#343842] bg-[#1e222b] px-2.5 py-1 text-sm font-semibold text-white focus:border-indigo-500 focus:outline-none flex-1 max-w-sm"
+                      className="rounded border border-[#343842] bg-[#1e222b] px-2.5 py-1 text-sm font-semibold text-white focus:border-indigo-500 focus:outline-none flex-1 min-w-[140px] max-w-sm"
                     />
 
                     {/* Scene Timestamp ($t$) input */}
@@ -991,10 +1307,36 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                       />
                     </div>
 
+                    {/* Scene Location input */}
+                    <div className="flex items-center space-x-1 bg-[#1d2028] border border-[#353945] rounded px-2 py-1 text-xs">
+                      <MapPin className="w-3 h-3 text-teal-400" />
+                      <span className="text-[11px] text-gray-400 whitespace-nowrap">場所:</span>
+                      <input
+                        type="text"
+                        value={(currentScene as any).location ?? ''}
+                        onChange={e => {
+                          const locVal = e.target.value;
+                          mutateStory(s => ({
+                            ...s,
+                            chapters: s.chapters.map(c => c.id !== currentChapter.id ? c : {
+                              ...c,
+                              scenes: c.scenes.map(sc => sc.id !== currentScene.id ? sc : {
+                                ...sc,
+                                location: locVal || undefined
+                              })
+                            })
+                          }));
+                        }}
+                        placeholder="例: 王都"
+                        className="w-24 bg-transparent text-white text-xs outline-none"
+                        title="このシーンの舞台となる場所（同時刻の複数場所出現・分身矛盾を検知）"
+                      />
+                    </div>
+
                     {/* Scene POV (Point of View) Selector */}
                     <div className="flex items-center space-x-1.5 bg-[#1d2028] border border-[#353945] rounded px-2 py-1 text-xs">
                       <User className="w-3 h-3 text-cyan-400" />
-                      <span className="text-[11px] text-gray-400">視点:</span>
+                      <span className="text-[11px] text-gray-400 whitespace-nowrap">視点:</span>
                       <select
                         value={(currentScene as any).pov_character_id || '三人称客観'}
                         onChange={e => {
@@ -1023,7 +1365,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
 
                   {/* Character Speaker Quick Palette with Layer Filtering */}
                   {charactersWithLayer.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-400">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-400 w-full min-w-0">
                       <div className="flex items-center space-x-1 shrink-0">
                         <User className="h-3.5 w-3.5 text-indigo-400" />
                         <span className="hidden sm:inline font-medium text-gray-300">話者:</span>
@@ -1031,10 +1373,10 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
 
                       {/* Layer Filter Tabs for Speakers */}
                       {authoringLayers.length > 1 && (
-                        <div className="flex items-center space-x-1 bg-[#181a22] border border-[#2d323f] rounded p-0.5 shrink-0">
+                        <div className="flex items-center space-x-1 bg-[#181a22] border border-[#2d323f] rounded p-0.5 shrink-0 overflow-x-auto no-scrollbar max-w-full">
                           <button
                             onClick={() => setAuthoringLayerFilter('all')}
-                            className={`px-1.5 py-0.5 rounded text-[10px] ${
+                            className={`px-1.5 py-0.5 rounded text-[10px] whitespace-nowrap ${
                               authoringLayerFilter === 'all'
                                 ? 'bg-indigo-600 text-white font-bold'
                                 : 'text-gray-400 hover:text-gray-200'
@@ -1048,13 +1390,13 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                               <button
                                 key={l}
                                 onClick={() => setAuthoringLayerFilter(l)}
-                                className={`flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] ${
+                                className={`flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] whitespace-nowrap ${
                                   authoringLayerFilter === l
                                     ? 'bg-[#252a38] text-white font-bold'
                                     : 'text-gray-400 hover:text-gray-200'
                                 }`}
                               >
-                                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: lCol.hex }} />
+                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: lCol.hex }} />
                                 <span>{l}</span>
                               </button>
                             );
@@ -1063,17 +1405,17 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                       )}
 
                       {/* Filtered Character Buttons */}
-                      <div className="flex items-center space-x-1 overflow-x-auto max-w-[340px]">
+                      <div className="flex items-center space-x-1 overflow-x-auto no-scrollbar max-w-full lg:max-w-[340px]">
                         {filteredCharacters.map(charObj => {
                           const lCol = getLayerColor(charObj.layer === '未分類' ? null : charObj.layer);
                           return (
                             <button
                               key={charObj.id}
                               onClick={() => handleInsertQuickBlock('dialogue', '「」', charObj.name)}
-                              className="flex items-center space-x-1 rounded bg-[#20232d] border border-[#343846] px-2 py-0.5 text-[11px] text-gray-200 hover:bg-indigo-950/70 hover:border-indigo-600 transition-colors shrink-0"
+                              className="flex items-center space-x-1 rounded bg-[#20232d] border border-[#343846] px-2 py-1 sm:py-0.5 text-[11px] text-gray-200 hover:bg-indigo-950/70 hover:border-indigo-600 transition-colors shrink-0 whitespace-nowrap"
                               title={`${charObj.name}（所属: ${charObj.layer}）のセリフブロックを追加`}
                             >
-                              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: lCol.hex }} />
+                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: lCol.hex }} />
                               <span>＋ {charObj.name}</span>
                             </button>
                           );
@@ -1151,7 +1493,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
               </div>
 
               {/* Block List Container */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 space-y-3">
                 {currentScene.blocks.length === 0 && (
                   <div className="flex flex-col items-center justify-center p-12 text-center text-gray-500 border border-dashed border-[#2f333d] rounded-xl my-6">
                     <Sparkles className="h-8 w-8 text-indigo-400 mb-2 opacity-50" />
@@ -1319,93 +1661,64 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                           {blockIssues.map(iss => (
                             <div
                               key={iss.id}
-                              className={`p-2.5 rounded border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                              className={`p-2.5 rounded border text-xs flex flex-col gap-2 ${
                                 iss.severity === 'error'
-                                  ? 'border-rose-700/70 bg-rose-950/40 text-rose-200'
-                                  : 'border-amber-700/70 bg-amber-950/40 text-amber-200'
+                                  ? 'border-rose-700/70 bg-rose-950/35 text-rose-200'
+                                  : iss.severity === 'warning'
+                                  ? 'border-amber-700/70 bg-amber-950/35 text-amber-200'
+                                  : 'border-sky-700/60 bg-sky-950/25 text-sky-200'
                               }`}
                             >
-                              <div className="flex items-start space-x-2">
-                                {iss.severity === 'error' ? (
-                                  <AlertOctagon className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                                ) : (
-                                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                                )}
-                                <div>
-                                  <div className="font-bold flex items-center gap-1.5 text-xs">
-                                    <span>{iss.title}</span>
-                                    <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
-                                      iss.severity === 'error' ? 'bg-rose-900/60 text-rose-200' : 'bg-amber-900/60 text-amber-200'
-                                    }`}>
-                                      {iss.severity === 'error' ? '設定矛盾' : '校正警告'}
-                                    </span>
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-start space-x-2 min-w-0">
+                                  {iss.severity === 'error' ? (
+                                    <AlertOctagon className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                                  ) : iss.severity === 'warning' ? (
+                                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="font-semibold flex flex-wrap items-center gap-1.5 text-xs">
+                                      <span>{iss.title}</span>
+                                      <span className="text-[10px] font-mono text-gray-400">
+                                        {iss.domain ? `· ${STORY_DOMAIN_LABELS[iss.domain]}` : ''}
+                                        {iss.blastRadius && iss.blastRadius.totalImpactedCount > 0 ? ` · 波及 ${iss.blastRadius.totalImpactedCount}件` : ''}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] opacity-90 mt-0.5 leading-relaxed">{iss.message}</p>
                                   </div>
-                                  <p className="text-[11px] opacity-90 mt-0.5">{iss.message}</p>
                                 </div>
+
+                                {onOpenImpactMap && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenImpactMap(iss.id)}
+                                    className="px-2 py-1 rounded bg-[#181B20] hover:bg-[#252A36] border border-[#343B4B] text-sky-300 text-[10px] font-medium flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
+                                    title="影響範囲マップと詳細を開く"
+                                  >
+                                    <Network className="w-3 h-3" />
+                                    <span>波及図</span>
+                                  </button>
+                                )}
                               </div>
 
-                              {iss.suggestedAction && (() => {
-                                const action = iss.suggestedAction;
-                                return (
-                                  <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                                    {action.type === 'add_entity' && onAddEntityToWorld && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          onAddEntityToWorld(action.targetName!, action.targetLayer || 'Su-ken');
-                                          setStatusMessage(`世界設定に [${action.targetName!}:Character] を追加しました。`);
-                                        }}
-                                        className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center gap-1 shadow transition-colors"
-                                      >
-                                        <Plus className="w-3 h-3" />
-                                        <span>{action.label}</span>
-                                      </button>
-                                    )}
-                                    {action.type === 'sync_layer' && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          mutateStory(s => ({
-                                            ...s,
-                                            chapters: s.chapters.map(c => c.id !== currentChapter.id ? c : {
-                                              ...c,
-                                              scenes: c.scenes.map(sc => sc.id !== currentScene.id ? sc : {
-                                                ...sc,
-                                                layer: action.targetLayer
-                                              })
-                                            })
-                                          }));
-                                          setStatusMessage(`シーンの舞台レイヤーを【${action.targetLayer}】に同期しました。`);
-                                        }}
-                                        className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold flex items-center gap-1 shadow transition-colors"
-                                      >
-                                        <span>舞台レイヤーを同期</span>
-                                      </button>
-                                    )}
-                                    {action.type === 'sync_timestamp' && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          mutateStory(s => ({
-                                            ...s,
-                                            chapters: s.chapters.map(c => c.id !== currentChapter.id ? c : {
-                                              ...c,
-                                              scenes: c.scenes.map(sc => sc.id !== currentScene.id ? sc : {
-                                                ...sc,
-                                                timestamp: action.targetTimestamp ?? 0
-                                              })
-                                            })
-                                          }));
-                                          setStatusMessage(`シーン時点を t=${action.targetTimestamp ?? 0} に同期しました。`);
-                                        }}
-                                        className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold flex items-center gap-1 shadow transition-colors"
-                                      >
-                                        <span>時点を t={action.targetTimestamp ?? 0} に同期</span>
-                                      </button>
-                                    )}
-                                  </div>
-                                );
-                              })()}
+                              {(iss.quickFixes && iss.quickFixes.length > 0) && (
+                                <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                                  {iss.quickFixes.map(fix => (
+                                    <button
+                                      key={fix.id}
+                                      type="button"
+                                      onClick={() => handleQuickFixClick(fix)}
+                                      className="px-2.5 py-1 rounded bg-emerald-900/50 hover:bg-emerald-800/70 border border-emerald-700/60 text-emerald-200 text-[11px] font-medium flex items-center gap-1 transition-colors whitespace-nowrap"
+                                      title={`${fix.description}\n変更前: ${fix.previewBefore}\n変更後: ${fix.previewAfter}`}
+                                    >
+                                      <Zap className="w-3 h-3 text-emerald-400" />
+                                      <span>{fix.label}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -1440,10 +1753,10 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
         </main>
 
         {/* ========================================================= */}
-        {/* Right Column: Switchable Real-Time Preview (380px)       */}
+        {/* Right Column: Switchable Real-Time Preview (380px on lg+) */}
         {/* ========================================================= */}
         {!isZenMode && (
-          <aside className="w-80 md:w-96 border-l border-[#2B2E36] bg-[#14161C] flex flex-col shrink-0">
+          <aside className={`${mobileStudioTab === 'preview' ? 'flex w-full' : 'hidden'} lg:flex lg:w-80 xl:w-96 lg:border-l border-[#2B2E36] bg-[#14161C] flex-col shrink-0 min-h-0`}>
             {/* Preview Tab Navigation */}
             <div className="flex border-b border-[#2B2E36] bg-[#181B21] p-1">
               <button
@@ -1632,15 +1945,98 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                 </div>
               )}
 
-              {/* TAB 3: World Lore Consistency Inspector */}
+              {/* TAB 3: World Lore Consistency & 4-Domain Contradiction Inspector */}
               {previewTab === 'consistency' && (
-                <div className="space-y-3">
-                  <div className="pb-2 border-b border-[#232731] text-xs text-gray-400">
-                    物語に登場する人物と、世界設定（WorldCode）の整合性を検証します。
+                <div className="space-y-4">
+                  <div className="pb-2 border-b border-[#232731] flex items-center justify-between gap-2 text-xs text-gray-400">
+                    <span>4領域の決定論的矛盾検知と登場人物照合</span>
+                    {onOpenImpactMap && scriptIssues.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenImpactMap(scriptIssues[0]?.id || null)}
+                        className="px-2 py-0.5 rounded bg-[#1F242D] hover:bg-[#2A303C] border border-[#343B4B] text-sky-300 text-[10px] flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <Network className="w-3 h-3" />
+                        <span>影響マップ</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Detected Story Contradictions across all chapters/scenes */}
+                  {scriptIssues.length > 0 ? (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-semibold text-gray-300">
+                        検知された矛盾・校正事項 ({scriptIssues.length}件)
+                      </div>
+                      {scriptIssues.map(iss => {
+                        const targetChap = story.chapters[iss.chapterIndex];
+                        const targetScene = targetChap?.scenes[iss.sceneIndex];
+                        return (
+                          <div
+                            key={iss.id}
+                            className={`rounded-lg border p-2.5 text-xs space-y-1.5 ${
+                              iss.severity === 'error'
+                                ? 'border-rose-800/60 bg-rose-950/20'
+                                : iss.severity === 'warning'
+                                ? 'border-amber-800/60 bg-amber-950/20'
+                                : 'border-sky-800/60 bg-sky-950/20'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-gray-100">{iss.title}</div>
+                                <div className="text-[10px] font-mono text-gray-400">
+                                  {iss.domain ? STORY_DOMAIN_LABELS[iss.domain] : '検証'} · {targetScene?.title || `Scene ${iss.sceneIndex + 1}`}
+                                </div>
+                              </div>
+                              {targetScene && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedChapterId(targetChap.id);
+                                    setSelectedSceneId(targetScene.id);
+                                    setSelectedIssueBlockId(iss.blockId);
+                                    setMobileStudioTab('editor');
+                                  }}
+                                  className="px-2 py-1 lg:py-0.5 rounded bg-[#1E222B] hover:bg-[#2A303D] border border-[#343B4B] text-[10px] text-gray-200 whitespace-nowrap shrink-0"
+                                >
+                                  移動
+                                </button>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-gray-300 leading-relaxed">{iss.message}</p>
+                            {iss.quickFixes && iss.quickFixes.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {iss.quickFixes.map(fix => (
+                                  <button
+                                    key={fix.id}
+                                    type="button"
+                                    onClick={() => handleQuickFixClick(fix)}
+                                    className="px-2 py-0.5 rounded bg-emerald-900/50 hover:bg-emerald-800/70 border border-emerald-700/60 text-emerald-200 text-[10px] flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <Zap className="w-2.5 h-2.5 text-emerald-400" />
+                                    <span>{fix.label}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-emerald-800/40 bg-emerald-950/15 p-3 text-xs text-emerald-300 flex items-center space-x-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>台本と世界設定の間に4領域の矛盾はありません。</span>
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-[#232731] text-[11px] font-semibold text-gray-300">
+                    話者登録状況
                   </div>
 
                   {consistencyReport.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-gray-500">
+                    <div className="p-4 text-center text-xs text-gray-500">
                       現在、登場人物は記録されていません。セリフブロックに話者名を入力すると照合されます。
                     </div>
                   ) : (
@@ -1663,7 +2059,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                             </span>
                           </div>
 
-                          <span className="text-[10px] text-gray-400 font-mono">
+                          <span className="text-[10px] text-gray-400 font-mono tabular-nums">
                             登場ブロック: {charItem.blockCount}回
                           </span>
                         </div>
@@ -1712,8 +2108,57 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
         )}
       </div>
 
-      {/* Footer Status Bar */}
-      <footer className="h-7 border-t border-[#2B2E36] bg-[#16181D] px-4 flex items-center justify-between text-[11px] text-gray-400 shrink-0">
+      {/* Mobile/Tablet Bottom Navigation (< lg) */}
+      {!isZenMode && (
+        <nav
+          aria-label="Story Studio ナビゲーション"
+          className="lg:hidden h-14 border-t border-[#2B2E36] bg-[#16181D] grid grid-cols-3 shrink-0"
+        >
+          <button
+            type="button"
+            data-testid="studio-mobile-nav-outline"
+            onClick={() => setMobileStudioTab('outline')}
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-h-[44px] transition-colors ${
+              mobileStudioTab === 'outline' ? 'text-indigo-400 bg-[#1B1F27]' : 'text-gray-400'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            <span>構成</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="studio-mobile-nav-editor"
+            onClick={() => setMobileStudioTab('editor')}
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-h-[44px] transition-colors ${
+              mobileStudioTab === 'editor' ? 'text-indigo-400 bg-[#1B1F27]' : 'text-gray-400'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>執筆</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="studio-mobile-nav-preview"
+            onClick={() => setMobileStudioTab('preview')}
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-h-[44px] transition-colors ${
+              mobileStudioTab === 'preview' ? 'text-indigo-400 bg-[#1B1F27]' : 'text-gray-400'
+            }`}
+          >
+            <Eye className="w-4 h-4" />
+            <span>プレビュー</span>
+            {scriptIssues.length > 0 && (
+              <span className="absolute top-1.5 right-6 px-1 min-w-[16px] h-4 rounded-full bg-amber-600 text-white text-[9px] font-mono font-bold flex items-center justify-center tabular-nums">
+                {scriptIssues.length}
+              </span>
+            )}
+          </button>
+        </nav>
+      )}
+
+      {/* Desktop Footer Status Bar */}
+      <footer className="hidden lg:flex h-7 border-t border-[#2B2E36] bg-[#16181D] px-4 items-center justify-between text-[11px] text-gray-400 shrink-0">
         <div className="flex items-center space-x-3">
           <span>{statusMessage}</span>
           {isDirty() && <span className="text-amber-400 font-medium">● 未保存の変更あり</span>}
@@ -1728,29 +2173,29 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
       {/* Universal Export Modal                                    */}
       {/* ========================================================= */}
       {isExportModalOpen && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-xl rounded-xl border border-[#383d4c] bg-[#181a22] shadow-2xl overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between border-b border-[#2b2e38] px-5 py-4 bg-[#1c1f28]">
-              <div>
-                <h3 className="text-base font-bold text-white flex items-center space-x-2">
-                  <Download className="h-4 w-4 text-amber-400" />
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-sm p-2.5 sm:p-4">
+          <div className="w-full max-w-xl max-h-[92dvh] rounded-xl border border-[#383d4c] bg-[#181a22] shadow-2xl overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between gap-2 border-b border-[#2b2e38] px-4 sm:px-5 py-3 sm:py-4 bg-[#1c1f28] shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center space-x-2">
+                  <Download className="h-4 w-4 text-amber-400 shrink-0" />
                   <span>台本・シナリオのエクスポート</span>
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5">
                   日本標準脚本フォーマット、小説原稿、ゲームデータ（CSV）、印刷用PDFなど用途に合わせて出力できます。
                 </p>
               </div>
               <button
                 onClick={() => setIsExportModalOpen(false)}
-                className="rounded p-1 text-gray-400 hover:text-white hover:bg-[#2a2e3a]"
+                className="rounded p-1.5 text-gray-400 hover:text-white hover:bg-[#2a2e3a] shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-3.5 text-xs">
+            <div className="p-3.5 sm:p-5 space-y-3 text-xs overflow-y-auto flex-1">
               {/* Option 1: Standard Japanese Screenplay Text */}
-              <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex items-center justify-between">
+              <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="font-bold text-sm text-gray-100 flex items-center space-x-1.5">
                     <Film className="w-4 h-4 text-indigo-400" />
@@ -1777,10 +2222,10 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
               </div>
 
               {/* Option 2: Novel Manuscript Text */}
-              <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex items-center justify-between">
+              <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="font-bold text-sm text-gray-100 flex items-center space-x-1.5">
-                    <BookOpen className="w-4 h-4 text-emerald-400" />
+                    <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
                     <span>小説・縦書き原稿テキスト</span>
                   </div>
                   <p className="text-gray-400 text-[11px] mt-0.5">
@@ -1804,10 +2249,10 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
               </div>
 
               {/* Option 3: Game Scenario & Voice Recording CSV */}
-              <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex items-center justify-between">
+              <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="font-bold text-sm text-gray-100 flex items-center space-x-1.5">
-                    <Split className="w-4 h-4 text-purple-400" />
+                    <Split className="w-4 h-4 text-purple-400 shrink-0" />
                     <span>ゲームシナリオ・台詞収録用 CSV</span>
                   </div>
                   <p className="text-gray-400 text-[11px] mt-0.5">
@@ -1816,14 +2261,14 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                 </div>
                 <button
                   onClick={() => triggerFileDownload(`${story.title || 'シナリオ'}_収録リスト.csv`, exportStoryAsCsv(story), 'text/csv;charset=utf-8')}
-                  className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded font-medium shadow shrink-0"
+                  className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded font-medium shadow shrink-0 self-start sm:self-auto"
                 >
                   .csv 保存
                 </button>
               </div>
 
               {/* Option 4: Browser Print / PDF */}
-              <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex items-center justify-between">
+              <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="font-bold text-sm text-gray-100 flex items-center space-x-1.5">
                     <Printer className="w-4 h-4 text-sky-400" />
@@ -1861,27 +2306,27 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
       {/* Template Selection Modal                                   */}
       {/* ========================================================= */}
       {isTemplateModalOpen && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl rounded-xl border border-[#383d4c] bg-[#181a22] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-            <div className="flex items-center justify-between border-b border-[#2b2e38] px-5 py-4 bg-[#1c1f28]">
-              <div>
-                <h3 className="text-base font-bold text-white flex items-center space-x-2">
-                  <Sparkles className="h-4 w-4 text-indigo-400" />
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-sm p-2.5 sm:p-4">
+          <div className="w-full max-w-2xl rounded-xl border border-[#383d4c] bg-[#181a22] shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
+            <div className="flex items-center justify-between gap-2 border-b border-[#2b2e38] px-4 sm:px-5 py-3 sm:py-4 bg-[#1c1f28] shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center space-x-2">
+                  <Sparkles className="h-4 w-4 text-indigo-400 shrink-0" />
                   <span>構成テンプレートを選択</span>
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5">
                   ジャンルごとの王道構成（起承転結、三幕構成、マダミスなど）からすぐに執筆を開始できます。
                 </p>
               </div>
               <button
                 onClick={() => setIsTemplateModalOpen(false)}
-                className="rounded p-1 text-gray-400 hover:text-white hover:bg-[#2a2e3a]"
+                className="rounded p-1.5 text-gray-400 hover:text-white hover:bg-[#2a2e3a] shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-3 flex-1">
+            <div className="p-3.5 sm:p-5 overflow-y-auto space-y-3 flex-1">
               {STORY_TEMPLATES.map(tpl => (
                 <div
                   key={tpl.id}

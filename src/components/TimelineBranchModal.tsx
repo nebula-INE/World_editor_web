@@ -95,40 +95,40 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 md:p-6 animate-in fade-in duration-150">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl overflow-hidden text-neutral-100">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 md:p-6 animate-in fade-in duration-150">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-5xl h-[92dvh] sm:h-[85vh] flex flex-col shadow-2xl overflow-hidden text-neutral-100">
         {/* Top Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-800 bg-neutral-950/70">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-              <GitFork className="w-5 h-5" />
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/70 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="p-1.5 sm:p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 shrink-0">
+              <GitFork className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-semibold text-neutral-100 flex items-center gap-2">
-                <span>タイムライン分岐ツリー＆IFルート管理</span>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex flex-wrap items-center gap-x-2">
+                <span>タイムライン分岐＆IFルート</span>
                 <span className="text-xs font-normal text-cyan-400 font-mono">
-                  · 現在ルート: 【{activeBranch?.name}】
+                  · 【{activeBranch?.name}】
                 </span>
               </h2>
-              <p className="text-xs text-neutral-400">
+              <p className="hidden sm:block text-xs text-neutral-400">
                 ゲーム・マダミス・ループものの世界線分岐と、ルートごとの生死・所属レイヤー差分比較
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsAdding(!isAdding)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-md text-xs font-semibold transition-colors shadow-sm"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-md text-xs font-semibold transition-colors shadow-sm whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>新しいIF分岐を作成</span>
+              <span>新しいIF分岐</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors ml-2"
+              className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -136,37 +136,37 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
         </div>
 
         {/* Tab switch bar */}
-        <div className="flex items-center justify-between border-b border-neutral-800 px-6 bg-neutral-950/40">
-          <div className="flex">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 px-3 sm:px-6 bg-neutral-950/40 shrink-0">
+          <div className="flex overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveTab('tree')}
-              className={`px-4 py-3 text-xs font-semibold border-b-2 flex items-center gap-2 transition-colors ${
+              className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 activeTab === 'tree'
                   ? 'border-cyan-500 text-cyan-400 bg-cyan-500/5'
                   : 'border-transparent text-neutral-400 hover:text-neutral-200'
               }`}
             >
               <GitBranch className="w-3.5 h-3.5" />
-              <span>世界線分岐ツリー ({branches.length}本)</span>
+              <span>分岐ツリー ({branches.length}本)</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('diff')}
-              className={`px-4 py-3 text-xs font-semibold border-b-2 flex items-center gap-2 transition-colors ${
+              className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 activeTab === 'diff'
                   ? 'border-cyan-500 text-cyan-400 bg-cyan-500/5'
                   : 'border-transparent text-neutral-400 hover:text-neutral-200'
               }`}
             >
               <Split className="w-3.5 h-3.5" />
-              <span>ルート間 世界状態差分比較 (Diff)</span>
+              <span>状態差分比較 (Diff)</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-neutral-400">
+          <div className="flex items-center gap-1.5 text-xs text-neutral-400 py-1.5 sm:py-0">
             <Clock className="w-3.5 h-3.5 text-amber-400" />
-            <span>評価時点: <strong className="font-mono text-white">t={currentTimestamp}</strong></span>
+            <span>時点: <strong className="font-mono text-white tabular-nums">t={currentTimestamp}</strong></span>
           </div>
         </div>
 
@@ -174,7 +174,7 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
         {isAdding && (
           <form
             onSubmit={handleCreateBranch}
-            className="p-4 mx-6 my-3 bg-neutral-950 border border-neutral-800 rounded-lg space-y-3 animate-in slide-in-from-top-2 duration-150"
+            className="p-3.5 sm:p-4 mx-3 sm:mx-6 my-2.5 sm:my-3 bg-neutral-950 border border-neutral-800 rounded-lg space-y-3 animate-in slide-in-from-top-2 duration-150 shrink-0 overflow-y-auto max-h-[50dvh]"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-neutral-200">新しい分岐世界線の作成</span>
@@ -256,7 +256,7 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
 
         {/* Tab 1: Visual Tree Graph & Branch Cards */}
         {activeTab === 'tree' && (
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {branches.map((branch, index) => {
                 const isActive = branch.id === activeBranchId;
@@ -336,15 +336,15 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
 
         {/* Tab 2: Route Diff comparison */}
         {activeTab === 'diff' && (
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4">
             {/* Branch Selector Bar */}
-            <div className="bg-neutral-950 border border-neutral-800 p-4 rounded-xl flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold text-neutral-300">比較ルートA:</span>
+            <div className="bg-neutral-950 border border-neutral-800 p-3.5 sm:p-4 rounded-xl flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <span className="text-xs font-bold text-neutral-300 whitespace-nowrap">比較ルートA:</span>
                 <select
                   value={diffBranchAId}
                   onChange={(e) => setDiffBranchAId(e.target.value)}
-                  className="bg-neutral-900 border border-neutral-700 rounded px-3 py-1.5 text-xs text-neutral-100 font-medium outline-none"
+                  className="flex-1 sm:flex-initial bg-neutral-900 border border-neutral-700 rounded px-2.5 py-1.5 text-xs text-neutral-100 font-medium outline-none"
                 >
                   {branches.map(b => (
                     <option key={b.id} value={b.id}>{b.name}</option>
@@ -352,14 +352,14 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
                 </select>
               </div>
 
-              <div className="text-cyan-400 font-bold text-sm">VS</div>
+              <div className="text-cyan-400 font-bold text-xs sm:text-sm">VS</div>
 
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold text-neutral-300">比較ルートB:</span>
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <span className="text-xs font-bold text-neutral-300 whitespace-nowrap">比較ルートB:</span>
                 <select
                   value={diffBranchBId}
                   onChange={(e) => setDiffBranchBId(e.target.value)}
-                  className="bg-neutral-900 border border-neutral-700 rounded px-3 py-1.5 text-xs text-neutral-100 font-medium outline-none"
+                  className="flex-1 sm:flex-initial bg-neutral-900 border border-neutral-700 rounded px-2.5 py-1.5 text-xs text-neutral-100 font-medium outline-none"
                 >
                   {branches.map(b => (
                     <option key={b.id} value={b.id}>{b.name}</option>
@@ -371,12 +371,12 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
             {/* Differences Table */}
             {diffReport && (
               <div className="bg-neutral-950 border border-neutral-800 rounded-xl overflow-hidden">
-                <div className="px-4 py-3 border-b border-neutral-800 flex items-center justify-between text-xs">
+                <div className="px-4 py-3 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-neutral-200">
-                    時間軸 t={currentTimestamp} における世界状態の差分 ({diffReport.differences.length}件の変動)
+                    時間軸 t={currentTimestamp} における世界状態の差分 ({diffReport.differences.length}件)
                   </span>
                   <span className="text-neutral-500">
-                    ルートA: {diffReport.branchA.name} / ルートB: {diffReport.branchB.name}
+                    {diffReport.branchA.name} / {diffReport.branchB.name}
                   </span>
                 </div>
 
@@ -387,7 +387,7 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
                 ) : (
                   <div className="divide-y divide-neutral-800/80">
                     {diffReport.differences.map(d => (
-                      <div key={d.entityId} className="p-3.5 flex items-center justify-between text-xs hover:bg-neutral-900/50">
+                      <div key={d.entityId} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-neutral-900/50">
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-neutral-200 text-sm">{d.entityName}</span>
                           {d.hasConflict && (
@@ -397,15 +397,15 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-6 font-mono text-xs">
-                          <div className="flex items-center gap-2 text-cyan-300">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-6 font-mono text-xs">
+                          <div className="flex items-center gap-1.5 text-cyan-300">
                             <span className="text-[10px] text-neutral-500">A:</span>
                             <span>{d.stateInA.existence} ({d.stateInA.layer})</span>
                           </div>
 
                           <ArrowRight className="w-3.5 h-3.5 text-neutral-600" />
 
-                          <div className="flex items-center gap-2 text-rose-300">
+                          <div className="flex items-center gap-1.5 text-rose-300">
                             <span className="text-[10px] text-neutral-500">B:</span>
                             <span>{d.stateInB.existence} ({d.stateInB.layer})</span>
                           </div>

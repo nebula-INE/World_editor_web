@@ -50,18 +50,22 @@ export const EntityHoverCard: React.FC<EntityHoverCardProps> = ({
     return list;
   }, [entity, worldModel]);
 
+  const updatePosition = () => {
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top = Math.max(12, spaceBelow > 210 ? rect.bottom + 6 : rect.top - 190);
+      const cardW = Math.min(288, window.innerWidth - 24);
+      const left = Math.min(Math.max(12, rect.left), window.innerWidth - cardW - 12);
+      setCoords({ top, left });
+    }
+  };
+
   const handleMouseEnter = () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     timeoutRef.current = window.setTimeout(() => {
-      if (triggerRef.current) {
-        const rect = triggerRef.current.getBoundingClientRect();
-        // position above or below
-        const spaceBelow = window.innerHeight - rect.bottom;
-        const top = spaceBelow > 200 ? rect.bottom + 6 : rect.top - 180;
-        const left = Math.min(Math.max(16, rect.left), window.innerWidth - 300);
-        setCoords({ top, left });
-        setIsOpen(true);
-      }
+      updatePosition();
+      setIsOpen(true);
     }, 220);
   };
 
@@ -90,6 +94,11 @@ export const EntityHoverCard: React.FC<EntityHoverCardProps> = ({
       ref={triggerRef}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
+      onClick={(e) => {
+        e.stopPropagation();
+        updatePosition();
+        setIsOpen(prev => !prev);
+      }}
       className="inline-block relative cursor-pointer border-b border-dotted border-cyan-400/50 hover:border-cyan-300 hover:text-cyan-200 transition-colors"
     >
       {children}
@@ -107,7 +116,7 @@ export const EntityHoverCard: React.FC<EntityHoverCardProps> = ({
             setIsOpen(true);
           }}
           onMouseLeave={handleMouseLeave}
-          className="block w-72 p-3 bg-neutral-900/95 border border-neutral-700/80 rounded-lg shadow-2xl backdrop-blur-md text-left text-neutral-200 text-xs animate-in fade-in zoom-in-95 duration-150"
+          className="block w-[min(18rem,calc(100vw-1.5rem))] p-3 bg-neutral-900/95 border border-neutral-700/80 rounded-lg shadow-2xl backdrop-blur-md text-left text-neutral-200 text-xs"
         >
           {/* Header row */}
           <span className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-neutral-800">

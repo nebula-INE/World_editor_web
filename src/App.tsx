@@ -28,8 +28,20 @@ import { WorldState, WorldStateEngine } from './core/world_state';
 import { parseCodexSyntax, ParseResult, PatchConflict, extractRelationType } from './core/parser';
 import { indexNaturalLines, IndexResult, Candidate } from './core/indexer';
 import { lint, LintIssue } from './core/linter';
+import {
+  compileContradictions,
+  type CompilerReport,
+  type QuickFixAction,
+} from './core/contradiction-compiler';
+import { buildEntityKnowledgeSeed, type WhatIfScenario } from './core/impact-analysis';
+import { executeQuickFix } from './core/quick-fixes';
+import { parseStory, type AxralStoryV1 } from './core/story';
+import type { ForeshadowingItem } from './core/foreshadowing';
+import { ImpactMapModal } from './components/ImpactMapModal';
+import { KnowledgeSecretModal } from './components/KnowledgeSecretModal';
 import { HistoryManager, HistorySnapshot } from './core/history';
 import { IncrementalParser, IncrementalParseStats } from './core/incremental-parser';
+import { Code2, Network, Sparkles, ShieldAlert } from 'lucide-react';
 
 const DEFAULT_TEXT = `# Axral WorldCode Sample
 # Explicit Entity Declarations
@@ -95,9 +107,39 @@ export const App: React.FC = () => {
   const [documentSessionId, setDocumentSessionId] = useState(0);
 
   const [storyAuthoringOpen, setStoryAuthoringOpen] = useState(false);
+  const [storyJumpSceneId, setStoryJumpSceneId] = useState<string | null>(null);
   const [isMainRelationshipGraphOpen, setIsMainRelationshipGraphOpen] = useState(false);
   const [isSemanticSearchOpen, setIsSemanticSearchOpen] = useState(false);
   const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
+  const [isImpactMapOpen, setIsImpactMapOpen] = useState(false);
+  const [impactMapDiagId, setImpactMapDiagId] = useState<string | null>(null);
+  const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
+  const [mobileActivePane, setMobileActivePane] = useState<'editor' | 'graph' | 'candidates' | 'tools'>('editor');
+
+  const [activeStory, setActiveStory] = useState<AxralStoryV1 | null>(() => {
+    try {
+      const saved = localStorage.getItem('axral_active_story');
+      if (saved) return parseStory(JSON.parse(saved));
+    } catch {}
+    return null;
+  });
+
+  const [foreshadowingItems, setForeshadowingItems] = useState<ForeshadowingItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('axral_foreshadowing_items');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    if (!storyAuthoringOpen) {
+      try {
+        const saved = localStorage.getItem('axral_foreshadowing_items');
+        if (saved) setForeshadowingItems(JSON.parse(saved));
+      } catch {}
+    }
+  }, [storyAuthoringOpen]);
 
   // Timeline Branching (IF Routes & Parallel Timelines)
   const [branches, setBranches] = useState<TimelineBranch[]>(() => {
@@ -167,7 +209,21 @@ export const App: React.FC = () => {
 
   const [indexResult, setIndexResult] = useState<IndexResult>({ candidates: [], ambiguities: [] });
   const [lintIssues, setLintIssues] = useState<LintIssue[]>([]);
-  const [engine, setEngine] = useState<WorldStateEngine>(() => new WorldStateEngine(parseResult.model));
+  const [compilerReport, setCompilerReport] = useState<CompilerReport>({
+    diagnostics: [],
+    countsByDomain: {
+      logic_temporal: 0,
+      spatial_layer: 0,
+      prose_attribute: 0,
+      epistemic_pov: 0,
+    },
+    countsBySeverity: { error: 0, warning: 0, info: 0 },
+    secrets: parseResult.secrets || [],
+    durationMs: 0,
+  });
+  const [engine, setEngine] = useState<WorldStateEngine>(() => {
+    return new WorldStateEngine(parseResult.model, buildEntityKnowledgeSeed(parseResult));
+  });
 
   // Integrated History Manager (Undo / Redo)
   const isRestoringHistory = useRef<boolean>(false);
@@ -299,20 +355,36 @@ export const App: React.FC = () => {
       const cleanIndexResult = { ...indexed, candidates: filteredCandidates };
       setIndexResult(cleanIndexResult);
 
-      // Update Engine with active branch's events
-      const eng = new WorldStateEngine(parsed.model);
+      // Update Engine with active branch's events and @know seeds
+      const eng = new WorldStateEngine(parsed.model, buildEntityKnowledgeSeed(parsed));
       for (const ev of activeBranchEvents) {
         eng.addEvent(ev);
       }
       setEngine(eng);
 
-      // Run Linter
-      const issues = lint(parsed, eng, cleanIndexResult);
-      setLintIssues(issues);
+      // Run 4-domain deterministic Contradiction Compiler
+      const report = compileContradictions({
+        parseResult: parsed,
+        engine: eng,
+        events: activeBranchEvents,
+        indexResult: cleanIndexResult,
+        story: activeStory,
+        foreshadowingItems,
+      });
+      setCompilerReport(report);
+      setLintIssues(
+        report.diagnostics.map(d => ({
+          code: d.code,
+          severity: d.severity === 'error' ? 'warning' : d.severity,
+          message: `${d.title}: ${d.message}`,
+          line: d.line ?? null,
+          diagnostic: d,
+        }))
+      );
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [editorText, activeBranchEvents, ignoredCandidateIds]);
+  }, [editorText, activeBranchEvents, ignoredCandidateIds, activeStory, foreshadowingItems]);
 
   // Compute model to display in GraphView
   const displayModel = useMemo<WorldModel | WorldState>(() => {
@@ -377,6 +449,19 @@ export const App: React.FC = () => {
           const oldStatus = stateBefore.relations[eff.target_id]?.status || 'confirmed';
           const newStatus = stateAfter.relations[eff.target_id]?.status || eff.payload.status;
           lines.push(`  • ${eff.target_id}.status: "${oldStatus}" → "${newStatus}"`);
+        } else if (eff.kind === 'relation_end' && eff.target_id) {
+          lines.push(`  • 関係終了: ${eff.target_id}`);
+        } else if (eff.kind === 'location_move' && eff.target_id) {
+          const name = stateBefore.entities[eff.target_id]?.name || eff.target_id;
+          const oldLoc = stateBefore.locationsByEntity[eff.target_id] || '未設定';
+          lines.push(`  • ${name}.location: "${oldLoc}" → "${eff.payload.location || ''}"`);
+        } else if (eff.kind === 'knowledge_gain' && eff.target_id) {
+          const name = stateBefore.entities[eff.target_id]?.name || eff.target_id;
+          lines.push(`  • ${name} が秘密「${eff.payload.secret_title || eff.payload.secret_id}」を習得`);
+        } else if ((eff.kind === 'membership_join' || eff.kind === 'membership_leave') && eff.target_id) {
+          const name = stateBefore.entities[eff.target_id]?.name || eff.target_id;
+          const actionLabel = eff.kind === 'membership_join' ? '所属開始' : '脱退';
+          lines.push(`  • ${name}: ${eff.payload.organization || ''} (${actionLabel})`);
         } else {
           lines.push(`  • Effect (${eff.kind}): ${JSON.stringify(eff.payload)}`);
         }
@@ -545,26 +630,38 @@ export const App: React.FC = () => {
   }) => {
     let effectPayload: Record<string, any> = {};
     let targetId = data.target;
+    let participants: string[] = [];
 
-    // Resolve entity name to ID if target is entity name
     if (data.effectKind === 'entity_existence') {
       const resolved = parseResult.model.resolve(data.target);
-      if (resolved) {
-        targetId = resolved.id;
-      }
+      if (resolved) targetId = resolved.id;
+      participants = [targetId];
       effectPayload = { existence: data.value };
     } else if (data.effectKind === 'relation_status') {
       const relation = parseResult.model.findByRefKey(data.target);
-      if (relation) {
-        targetId = relation.id;
-      }
+      if (relation) targetId = relation.id;
       effectPayload = { status: data.value };
+    } else if (data.effectKind === 'location_move') {
+      const resolved = parseResult.model.resolve(data.target);
+      if (resolved) targetId = resolved.id;
+      participants = [targetId];
+      effectPayload = { location: data.value };
+    } else if (data.effectKind === 'knowledge_gain') {
+      const resolved = parseResult.model.resolve(data.target);
+      if (resolved) targetId = resolved.id;
+      participants = [targetId];
+      effectPayload = { secret_id: data.value, secret_title: data.value };
+    } else if (data.effectKind === 'membership_join' || data.effectKind === 'membership_leave') {
+      const resolved = parseResult.model.resolve(data.target);
+      if (resolved) targetId = resolved.id;
+      participants = [targetId];
+      effectPayload = { organization: data.value };
     }
 
     const ev = newEvent(
       data.timestamp,
       data.type,
-      data.effectKind === 'entity_existence' ? [targetId] : [],
+      participants,
       [
         {
           kind: data.effectKind,
@@ -584,6 +681,81 @@ export const App: React.FC = () => {
       setSelectedEventId(null);
     }
   };
+
+  // One-Click Deterministic QuickFix Executor
+  const handleApplyQuickFix = useCallback((fix: QuickFixAction) => {
+    const result = executeQuickFix(fix, {
+      editorText,
+      events,
+      story: activeStory,
+    });
+    if (result.nextEditorText !== undefined) {
+      setEditorText(result.nextEditorText);
+    }
+    if (result.nextEvents !== undefined) {
+      setEvents(result.nextEvents);
+    }
+    if (result.nextStory !== undefined) {
+      setActiveStory(result.nextStory);
+      localStorage.setItem('axral_active_story', JSON.stringify(result.nextStory));
+    }
+  }, [editorText, events, activeStory]);
+
+  // Apply What-If Simulator Scenario into real Workspace State
+  const handleApplyWhatIfScenario = useCallback((scenario: WhatIfScenario) => {
+    if (scenario.kind === 'kill_entity') {
+      const ent = parseResult.model.entities[scenario.entityId];
+      const ev = newEvent(
+        scenario.timestamp,
+        `${ent?.name || scenario.entityId} 死亡`,
+        [scenario.entityId],
+        [{ kind: 'entity_existence', target_id: scenario.entityId, payload: { existence: 'dead' } }],
+        false
+      );
+      setEvents(prev => [...prev, ev]);
+    } else if (scenario.kind === 'change_layer') {
+      const ent = parseResult.model.entities[scenario.entityId];
+      if (ent) handleUpdateEntityLayer(ent.name, scenario.newLayer);
+    } else if (scenario.kind === 'move_location') {
+      const ent = parseResult.model.entities[scenario.entityId];
+      const ev = newEvent(
+        scenario.timestamp,
+        `${ent?.name || scenario.entityId} 移動 (${scenario.location})`,
+        [scenario.entityId],
+        [{ kind: 'location_move', target_id: scenario.entityId, payload: { location: scenario.location } }],
+        false
+      );
+      setEvents(prev => [...prev, ev]);
+    } else if (scenario.kind === 'shift_event') {
+      setEvents(prev =>
+        prev.map(ev => (ev.id === scenario.eventId ? { ...ev, timestamp: scenario.newTimestamp } : ev))
+      );
+    } else if (scenario.kind === 'make_relation_secret') {
+      const rel = parseResult.model.relations[scenario.relationId];
+      if (rel) {
+        const key = scenario.secretTitle.trim() || `${rel.type}_secret`;
+        const lineNum = rel.source_refs?.[0]?.line;
+        setEditorText(prev => {
+          const lines = prev.split('\n');
+          if (lineNum && lines[lineNum - 1] && !lines[lineNum - 1].includes('[secret')) {
+            lines[lineNum - 1] = `${lines[lineNum - 1].trimEnd()} [secret:${key}]`;
+          }
+          let updated = lines.join('\n');
+          if (!updated.includes(`@secret ${key}`)) {
+            updated = `${updated.trimEnd()}\n@secret ${key} : ${rel.type}, ${key}\n`;
+          }
+          return updated;
+        });
+      }
+    }
+    setIsImpactMapOpen(false);
+  }, [parseResult.model]);
+
+  const handleJumpToStoryScene = useCallback((sceneId: string) => {
+    setStoryJumpSceneId(sceneId);
+    setIsImpactMapOpen(false);
+    setStoryAuthoringOpen(true);
+  }, []);
 
   // Toggle Layer Filter
   const handleToggleLayer = (layer: string) => {
@@ -632,9 +804,16 @@ export const App: React.FC = () => {
   const resetDocumentSession = (nextText: string) => {
     const parsed = parseCodexSyntax(nextText);
     setParseResult(parsed);
-    setEngine(new WorldStateEngine(parsed.model));
+    setEngine(new WorldStateEngine(parsed.model, buildEntityKnowledgeSeed(parsed)));
     setIndexResult({ candidates: [], ambiguities: [] });
     setLintIssues([]);
+    setCompilerReport({
+      diagnostics: [],
+      countsByDomain: { logic_temporal: 0, spatial_layer: 0, prose_attribute: 0, epistemic_pov: 0 },
+      countsBySeverity: { error: 0, warning: 0, info: 0 },
+      secrets: parsed.secrets || [],
+      durationMs: 0,
+    });
     setEvents([]);
     setGraphPositions({});
     setSelectedEventId(null);
@@ -645,6 +824,8 @@ export const App: React.FC = () => {
     setHighlightedLine(null);
     setIsAddEventOpen(false);
     setIsConflictModalOpen(false);
+    setIsImpactMapOpen(false);
+    setIsKnowledgeModalOpen(false);
     setRelationEditTarget(null);
     setDocumentSessionId(prev => prev + 1);
   };
@@ -743,7 +924,7 @@ export const App: React.FC = () => {
   const relationRefs = Object.values(parseResult.model.relations).map(r => r.ref_key || r.id);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#121418] text-gray-200 overflow-hidden font-sans">
+    <div className="h-[100dvh] w-full min-w-0 flex flex-col bg-[#121418] text-gray-200 overflow-hidden font-sans">
       {/* Hidden File Input */}
       <input
         type="file"
@@ -795,10 +976,14 @@ export const App: React.FC = () => {
         onOpenBranchModal={() => setIsBranchModalOpen(true)}
       />
 
-      {/* Main 3-Column Split Area */}
-      <main className="flex-1 flex overflow-hidden">
-        {/* Left: Codex Syntax Editor (approx 28% width) */}
-        <div className="w-[30%] min-w-[280px] max-w-[460px] h-full flex-shrink-0">
+      {/* Main Split Area (Desktop: 3-Column, Mobile: Tab-Switched Single Pane) */}
+      <main className="flex-1 min-h-0 flex overflow-hidden relative">
+        {/* Left: Codex Syntax Editor */}
+        <div
+          className={`${
+            mobileActivePane === 'editor' ? 'flex w-full' : 'hidden'
+          } md:flex md:w-[30%] md:min-w-[280px] md:max-w-[460px] h-full flex-shrink-0 flex-col min-w-0`}
+        >
           <EditorPanel
             text={editorText}
             onChange={setEditorText}
@@ -807,8 +992,12 @@ export const App: React.FC = () => {
           />
         </div>
 
-        {/* Center: Graph View Canvas (flex-1) */}
-        <div className="flex-1 h-full min-w-[320px] relative">
+        {/* Center: Graph View Canvas */}
+        <div
+          className={`${
+            mobileActivePane === 'graph' ? 'flex w-full' : 'hidden'
+          } md:flex flex-1 h-full min-w-0 md:min-w-[320px] relative flex-col`}
+        >
           <GraphView
             key={documentSessionId}
             model={displayModel}
@@ -825,36 +1014,165 @@ export const App: React.FC = () => {
           />
         </div>
 
-        {/* Right: Candidate Panel (approx 26% width) */}
-        <div className="w-[28%] min-w-[260px] max-w-[420px] h-full flex-shrink-0">
+        {/* Right: Candidate Panel */}
+        <div
+          className={`${
+            mobileActivePane === 'candidates' ? 'flex w-full' : 'hidden'
+          } md:flex md:w-[28%] md:min-w-[260px] md:max-w-[420px] h-full flex-shrink-0 flex-col min-w-0`}
+        >
           <CandidatePanel
             candidates={indexResult.candidates}
             onAccept={handleCandidateAccept}
             onIgnore={handleCandidateIgnore}
           />
         </div>
+
+        {/* Mobile Tools Tab (Layers / Timeline / 4-Domain Linter full-height) */}
+        {mobileActivePane === 'tools' && (
+          <div className="md:hidden flex w-full h-full flex-col min-w-0 min-h-0">
+            <BottomPanel
+              mobileFullHeight
+              timelineMode={timelineMode}
+              onToggleTimelineMode={setTimelineMode}
+              timestamp={currentTimestamp}
+              onTimestampChange={setCurrentTimestamp}
+              events={activeBranchEvents}
+              onAddEvent={() => setIsAddEventOpen(true)}
+              onDeleteEvent={handleDeleteEvent}
+              selectedEventId={selectedEventId}
+              onSelectEventId={setSelectedEventId}
+              changeSummary={changeSummaryText}
+              visibleLayers={visibleLayers}
+              onToggleLayer={handleToggleLayer}
+              allLayers={allLayers}
+              entityCountByLayer={entityCountByLayer}
+              onAddCustomLayer={handleAddCustomLayer}
+              lintIssues={lintIssues}
+              diagnostics={compilerReport.diagnostics}
+              countsByDomain={compilerReport.countsByDomain}
+              onJumpToLine={(line) => {
+                setHighlightedLine(line);
+                setMobileActivePane('editor');
+              }}
+              onJumpToStoryScene={handleJumpToStoryScene}
+              onApplyQuickFix={handleApplyQuickFix}
+              onOpenImpactMap={(diagId) => {
+                setImpactMapDiagId(diagId || null);
+                setIsImpactMapOpen(true);
+              }}
+              onOpenKnowledgeModal={() => setIsKnowledgeModalOpen(true)}
+            />
+          </div>
+        )}
       </main>
 
-      {/* Bottom Panel: Layers, Timeline Lens & Linter */}
-      <BottomPanel
-        timelineMode={timelineMode}
-        onToggleTimelineMode={setTimelineMode}
-        timestamp={currentTimestamp}
-        onTimestampChange={setCurrentTimestamp}
-        events={activeBranchEvents}
-        onAddEvent={() => setIsAddEventOpen(true)}
-        onDeleteEvent={handleDeleteEvent}
-        selectedEventId={selectedEventId}
-        onSelectEventId={setSelectedEventId}
-        changeSummary={changeSummaryText}
-        visibleLayers={visibleLayers}
-        onToggleLayer={handleToggleLayer}
-        allLayers={allLayers}
-        entityCountByLayer={entityCountByLayer}
-        onAddCustomLayer={handleAddCustomLayer}
-        lintIssues={lintIssues}
-        onJumpToLine={(line) => setHighlightedLine(line)}
-      />
+      {/* Desktop Bottom Panel: Layers, Timeline Lens & Linter */}
+      <div className="hidden md:block shrink-0">
+        <BottomPanel
+          timelineMode={timelineMode}
+          onToggleTimelineMode={setTimelineMode}
+          timestamp={currentTimestamp}
+          onTimestampChange={setCurrentTimestamp}
+          events={activeBranchEvents}
+          onAddEvent={() => setIsAddEventOpen(true)}
+          onDeleteEvent={handleDeleteEvent}
+          selectedEventId={selectedEventId}
+          onSelectEventId={setSelectedEventId}
+          changeSummary={changeSummaryText}
+          visibleLayers={visibleLayers}
+          onToggleLayer={handleToggleLayer}
+          allLayers={allLayers}
+          entityCountByLayer={entityCountByLayer}
+          onAddCustomLayer={handleAddCustomLayer}
+          lintIssues={lintIssues}
+          diagnostics={compilerReport.diagnostics}
+          countsByDomain={compilerReport.countsByDomain}
+          onJumpToLine={(line) => setHighlightedLine(line)}
+          onJumpToStoryScene={handleJumpToStoryScene}
+          onApplyQuickFix={handleApplyQuickFix}
+          onOpenImpactMap={(diagId) => {
+            setImpactMapDiagId(diagId || null);
+            setIsImpactMapOpen(true);
+          }}
+          onOpenKnowledgeModal={() => setIsKnowledgeModalOpen(true)}
+        />
+      </div>
+
+      {/* Mobile Bottom Navigation Bar (< md) */}
+      <nav
+        aria-label="ワークスペース切替"
+        className="md:hidden h-14 bg-[#15181E] border-t border-[#2A2E38] grid grid-cols-4 shrink-0 z-30 select-none"
+      >
+        <button
+          type="button"
+          data-testid="mobile-nav-editor"
+          onClick={() => setMobileActivePane('editor')}
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+            mobileActivePane === 'editor'
+              ? 'text-indigo-300 bg-[#1D212B] border-t-2 border-indigo-400'
+              : 'text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          <Code2 className="w-4 h-4" />
+          <span>エディタ</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mobile-nav-graph"
+          onClick={() => setMobileActivePane('graph')}
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+            mobileActivePane === 'graph'
+              ? 'text-cyan-300 bg-[#1D212B] border-t-2 border-cyan-400'
+              : 'text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          <Network className="w-4 h-4" />
+          <span>グラフ</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mobile-nav-candidates"
+          onClick={() => setMobileActivePane('candidates')}
+          className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+            mobileActivePane === 'candidates'
+              ? 'text-sky-300 bg-[#1D212B] border-t-2 border-sky-400'
+              : 'text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          <div className="relative">
+            <Sparkles className="w-4 h-4" />
+            {indexResult.candidates.length > 0 && (
+              <span className="absolute -top-1.5 -right-3 px-1 min-w-[16px] h-4 rounded-full bg-sky-600 text-white text-[9px] font-mono tabular-nums flex items-center justify-center">
+                {indexResult.candidates.length}
+              </span>
+            )}
+          </div>
+          <span>候補</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mobile-nav-tools"
+          onClick={() => setMobileActivePane('tools')}
+          className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+            mobileActivePane === 'tools'
+              ? 'text-amber-300 bg-[#1D212B] border-t-2 border-amber-400'
+              : 'text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          <div className="relative">
+            <ShieldAlert className="w-4 h-4" />
+            {lintIssues.length > 0 && (
+              <span className="absolute -top-1.5 -right-3 px-1 min-w-[16px] h-4 rounded-full bg-amber-600 text-white text-[9px] font-mono tabular-nums flex items-center justify-center">
+                {lintIssues.length}
+              </span>
+            )}
+          </div>
+          <span>検証</span>
+        </button>
+      </nav>
 
       {/* Status Bar */}
       <StatusBar
@@ -870,11 +1188,23 @@ export const App: React.FC = () => {
 
       {storyAuthoringOpen && (
         <StoryAuthoring
-          onClose={() => setStoryAuthoringOpen(false)}
+          onClose={() => {
+            setStoryAuthoringOpen(false);
+            setStoryJumpSceneId(null);
+          }}
           worldModel={displayModel}
+          parseResult={parseResult}
           engine={engine}
           events={activeBranchEvents}
           allLayers={allLayers}
+          externalStory={activeStory}
+          initialSelectedSceneId={storyJumpSceneId}
+          onStoryChange={setActiveStory}
+          onApplyQuickFix={handleApplyQuickFix}
+          onOpenImpactMap={(diagId) => {
+            setImpactMapDiagId(diagId || null);
+            setIsImpactMapOpen(true);
+          }}
           onAddEntityToWorld={(charName, layer) => {
             handleAddEntity(charName, 'Character', layer || 'Su-ken');
           }}
@@ -894,6 +1224,7 @@ export const App: React.FC = () => {
         onAdd={handleAddEvent}
         entityNames={entityNames}
         relationRefs={relationRefs}
+        secretIds={compilerReport.secrets.map(s => s.id)}
       />
 
       {relationEditTarget && (
@@ -940,7 +1271,10 @@ export const App: React.FC = () => {
         onClose={() => setIsSemanticSearchOpen(false)}
         worldModel={parseResult.model}
         events={activeBranchEvents}
-        onJumpToLine={(line) => setHighlightedLine(line)}
+        onJumpToLine={(line) => {
+          setHighlightedLine(line);
+          setMobileActivePane('editor');
+        }}
         onOpenWiki={() => setStoryAuthoringOpen(true)}
       />
 
@@ -975,6 +1309,54 @@ export const App: React.FC = () => {
         events={events}
         engine={engine}
         currentTimestamp={currentTimestamp}
+      />
+
+      {/* Blast-Radius Impact Map & What-If Simulator Modal */}
+      <ImpactMapModal
+        isOpen={isImpactMapOpen}
+        onClose={() => setIsImpactMapOpen(false)}
+        diagnostics={compilerReport.diagnostics}
+        initialDiagnosticId={impactMapDiagId}
+        parseResult={parseResult}
+        events={activeBranchEvents}
+        story={activeStory}
+        foreshadowingItems={foreshadowingItems}
+        allLayers={allLayers}
+        currentTimestamp={currentTimestamp}
+        onJumpToLine={(line) => {
+          setIsImpactMapOpen(false);
+          setHighlightedLine(line);
+          setMobileActivePane('editor');
+        }}
+        onJumpToStoryScene={handleJumpToStoryScene}
+        onApplyQuickFix={handleApplyQuickFix}
+        onApplyWhatIfScenario={handleApplyWhatIfScenario}
+      />
+
+      {/* Reality vs Knowledge Secret Matrix Modal */}
+      <KnowledgeSecretModal
+        isOpen={isKnowledgeModalOpen}
+        onClose={() => setIsKnowledgeModalOpen(false)}
+        secrets={compilerReport.secrets}
+        model={parseResult.model}
+        engine={engine}
+        currentTimestamp={currentTimestamp}
+        onAddSecretDirective={(key, keywords) => {
+          setEditorText(prev => `${prev.trimEnd()}\n@secret ${key} : ${keywords}\n`);
+        }}
+        onGrantKnowledgeAtTimestamp={(entityId, entityName, secretId, secretTitle, ts) => {
+          const ev = newEvent(
+            ts,
+            `${entityName} が秘密「${secretTitle}」を知る`,
+            [entityId],
+            [{ kind: 'knowledge_gain', target_id: entityId, payload: { secret_id: secretId, secret_title: secretTitle } }],
+            false
+          );
+          setEvents(prev => [...prev, ev]);
+        }}
+        onAddInitialKnowledgeDirective={(entityName, secretId) => {
+          setEditorText(prev => `${prev.trimEnd()}\n@know ${entityName} : ${secretId}\n`);
+        }}
       />
     </div>
   );

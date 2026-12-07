@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { Event } from '../core/events';
-import { LintIssue, Severity } from '../core/linter';
+import { LintIssue } from '../core/linter';
+import type {
+  ContradictionDiagnostic,
+  ContradictionDomain,
+  QuickFixAction,
+} from '../core/contradiction-compiler';
 import { LAYER_HIERARCHY } from '../core/models';
 import { getLayerColor } from '../core/layers';
 import { 
@@ -8,13 +13,16 @@ import {
   ShieldAlert, 
   Plus, 
   Trash2, 
-  Sliders, 
   CheckCircle2, 
   AlertTriangle, 
+  AlertOctagon,
   Info,
   ChevronUp,
   ChevronDown,
-  Layers
+  Layers,
+  Network,
+  EyeOff,
+  Zap
 } from 'lucide-react';
 
 interface BottomPanelProps {
@@ -35,10 +43,32 @@ interface BottomPanelProps {
   entityCountByLayer?: Record<string, number>;
   onAddCustomLayer?: (layer: string) => void;
 
-  // Linter props
+  // Linter & Compiler props
   lintIssues: LintIssue[];
+  diagnostics?: ContradictionDiagnostic[];
+  countsByDomain?: Record<ContradictionDomain, number>;
   onJumpToLine: (line: number) => void;
+  onJumpToStoryScene?: (sceneId: string) => void;
+  onApplyQuickFix?: (fix: QuickFixAction) => void;
+  onOpenImpactMap?: (diagnosticId?: string | null) => void;
+  onOpenKnowledgeModal?: () => void;
+  mobileFullHeight?: boolean;
 }
+
+const DOMAIN_TABS: { id: 'all' | ContradictionDomain; label: string }[] = [
+  { id: 'all', label: 'すべて' },
+  { id: 'logic_temporal', label: '論理・時系列' },
+  { id: 'spatial_layer', label: '空間・レイヤー' },
+  { id: 'prose_attribute', label: '本文・属性' },
+  { id: 'epistemic_pov', label: '視点・秘密' },
+];
+
+const DOMAIN_LABEL_MAP: Record<ContradictionDomain, string> = {
+  logic_temporal: '論理・時系列',
+  spatial_layer: '空間・レイヤー',
+  prose_attribute: '本文・属性',
+  epistemic_pov: '視点・秘密',
+};
 
 export const BottomPanel: React.FC<BottomPanelProps> = ({
   timelineMode,
@@ -55,88 +85,179 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   onToggleLayer,
   allLayers,
   entityCountByLayer,
-  onAddCustomLayer,
   lintIssues,
+  diagnostics,
+  countsByDomain,
   onJumpToLine,
+  onJumpToStoryScene,
+  onApplyQuickFix,
+  onOpenImpactMap,
+  onOpenKnowledgeModal,
+  mobileFullHeight = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'layers' | 'timeline' | 'linter'>('layers');
+  const [domainFilter, setDomainFilter] = useState<'all' | ContradictionDomain>('all');
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const warningCount = lintIssues.filter(i => i.severity === 'warning').length;
+  const effectiveCollapsed = mobileFullHeight ? false : isCollapsed;
+
+  const effectiveDiagnostics: ContradictionDiagnostic[] = diagnostics ?? lintIssues.map((li, idx) =>
+    li.diagnostic ?? {
+      id: `legacy_${idx}`,
+      code: li.code,
+      domain: 'logic_temporal',
+      severity: li.severity === 'warning' ? 'warning' : 'info',
+      title: li.code,
+      message: li.message,
+      line: li.line ?? null,
+      sourceKind: 'codex',
+      involvedEntityIds: [],
+      involvedEntityNames: [],
+      blastRadius: {
+        entityIds: [],
+        entityNames: [],
+        relationIds: [],
+        relationLabels: [],
+        eventIds: [],
+        eventLabels: [],
+        storyTargets: [],
+        totalImpactedCount: 0,
+      },
+      quickFixes: [],
+    }
+  );
+
+  const filteredDiagnostics = domainFilter === 'all'
+    ? effectiveDiagnostics
+    : effectiveDiagnostics.filter(d => d.domain === domainFilter);
+
+  const issueCount = effectiveDiagnostics.length;
+  const criticalCount = effectiveDiagnostics.filter(d => d.severity === 'error' || d.severity === 'warning').length;
 
   return (
-    <div className="bg-[#181B20] border-t border-[#2B2E36] flex flex-col z-20 shadow-lg">
+    <div className={`bg-[#181B20] border-t border-[#2B2E36] flex flex-col z-20 ${mobileFullHeight ? 'h-full border-t-0' : ''}`}>
       {/* Tab Bar / Header */}
-      <div className="h-9 px-3 bg-[#15171C] border-b border-[#2B2E36] flex items-center justify-between text-xs select-none">
-        <div className="flex items-center space-x-1">
+      <div className="min-h-[38px] px-2 md:px-3 bg-[#15171C] border-b border-[#2B2E36] flex items-center justify-between gap-2 text-xs select-none shrink-0">
+        <div className="flex items-center space-x-1 overflow-x-auto no-scrollbar min-w-0 flex-1">
           {/* Layer Tab Button */}
           <button
-            id="tab-layers"
+            id={mobileFullHeight ? 'mobile-tab-layers' : 'tab-layers'}
             onClick={() => { setActiveTab('layers'); setIsCollapsed(false); }}
-            className={`px-3 py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors ${
-              activeTab === 'layers' && !isCollapsed
+            className={`px-2.5 md:px-3 py-2 md:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              activeTab === 'layers' && !effectiveCollapsed
                 ? 'bg-[#181B20] text-emerald-400 border-t-2 border-emerald-500'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-[#1E222A]'
             }`}
           >
             <Layers className="w-3.5 h-3.5 text-emerald-400" />
-            <span>所属レイヤー (Phase 1, §13)</span>
+            <span className="md:hidden">レイヤー</span>
+            <span className="hidden md:inline">所属レイヤー (Phase 1, §13)</span>
           </button>
 
           {/* Timeline Tab Button */}
           <button
-            id="tab-timeline"
+            id={mobileFullHeight ? 'mobile-tab-timeline' : 'tab-timeline'}
             onClick={() => { setActiveTab('timeline'); setIsCollapsed(false); }}
-            className={`px-3 py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors ${
-              activeTab === 'timeline' && !isCollapsed
+            className={`px-2.5 md:px-3 py-2 md:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              activeTab === 'timeline' && !effectiveCollapsed
                 ? 'bg-[#181B20] text-sky-400 border-t-2 border-sky-500'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-[#1E222A]'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            <span>Timeline Lens (Phase 3, §14)</span>
+            <span className="md:hidden">年表</span>
+            <span className="hidden md:inline">Timeline Lens (Phase 3, §14)</span>
             {timelineMode && (
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-[10px] font-mono text-sky-300 tabular-nums">· t={timestamp}</span>
             )}
           </button>
 
           {/* Linter Tab Button */}
           <button
-            id="tab-linter"
+            id={mobileFullHeight ? 'mobile-tab-linter' : 'tab-linter'}
             onClick={() => { setActiveTab('linter'); setIsCollapsed(false); }}
-            className={`px-3 py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors ${
-              activeTab === 'linter' && !isCollapsed
+            className={`px-2.5 md:px-3 py-2 md:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              activeTab === 'linter' && !effectiveCollapsed
                 ? 'bg-[#181B20] text-amber-400 border-t-2 border-amber-500'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-[#1E222A]'
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Worldbuilding Linter (Phase 4, §15)</span>
-            {lintIssues.length > 0 && (
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                warningCount > 0 
-                  ? 'bg-amber-950 text-amber-400 border border-amber-800' 
-                  : 'bg-blue-950 text-blue-400 border border-blue-800'
+            <span className="md:hidden">矛盾検証</span>
+            <span className="hidden md:inline">Worldbuilding Linter (Phase 4, §15)</span>
+            {issueCount > 0 && (
+              <span className={`font-mono tabular-nums text-[11px] font-semibold ${
+                criticalCount > 0 ? 'text-amber-300' : 'text-sky-300'
               }`}>
-                {lintIssues.length}
+                · {issueCount}
               </span>
             )}
           </button>
         </div>
 
-        {/* Collapse toggle */}
-        <button
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className="p-1 text-gray-400 hover:text-gray-200 hover:bg-[#21252D] rounded transition-colors"
-          title={isCollapsed ? "展開する" : "折りたたむ"}
-        >
-          {isCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </button>
+        {/* Right Toolbar Actions & Collapse toggle (Desktop inline) */}
+        <div className="hidden md:flex items-center space-x-2 shrink-0">
+          {onOpenKnowledgeModal && (
+            <button
+              id="btn-open-knowledge-matrix"
+              onClick={onOpenKnowledgeModal}
+              className="px-2.5 py-1 rounded border border-[#2F3440] bg-[#1C2028] hover:bg-[#252A36] text-[11px] text-amber-300 flex items-center space-x-1.5 whitespace-nowrap shrink-0 transition-colors"
+              title="キャラクターごとの知識・秘密の習得状態を確認"
+            >
+              <EyeOff className="w-3 h-3" />
+              <span>知識・秘密マトリクス</span>
+            </button>
+          )}
+          {onOpenImpactMap && (
+            <button
+              id="btn-open-impact-map"
+              onClick={() => onOpenImpactMap(null)}
+              className="px-2.5 py-1 rounded border border-[#2F3440] bg-[#1C2028] hover:bg-[#252A36] text-[11px] text-cyan-300 flex items-center space-x-1.5 whitespace-nowrap shrink-0 transition-colors"
+              title="影響範囲マップとWhat-Ifシミュレータを開く"
+            >
+              <Network className="w-3 h-3" />
+              <span>影響範囲マップ / What-If</span>
+            </button>
+          )}
+          {!mobileFullHeight && (
+            <button
+              onClick={() => setIsCollapsed(!isCollapsed)}
+              className="p-1 text-gray-400 hover:text-gray-200 hover:bg-[#21252D] rounded transition-colors"
+              title={isCollapsed ? "展開する" : "折りたたむ"}
+            >
+              {isCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          )}
+        </div>
       </div>
 
+      {/* Mobile Quick Action Bar for Knowledge Matrix & Impact Map */}
+      {(onOpenKnowledgeModal || onOpenImpactMap) && (
+        <div className="md:hidden px-2.5 py-1.5 bg-[#14171D] border-b border-[#252932] flex items-center gap-2 shrink-0">
+          {onOpenKnowledgeModal && (
+            <button
+              onClick={onOpenKnowledgeModal}
+              className="flex-1 min-h-[36px] px-2.5 py-1 rounded border border-[#2F3440] bg-[#1C2028] text-[11px] text-amber-300 flex items-center justify-center space-x-1.5 whitespace-nowrap"
+            >
+              <EyeOff className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">知識・秘密マトリクス</span>
+            </button>
+          )}
+          {onOpenImpactMap && (
+            <button
+              onClick={() => onOpenImpactMap(null)}
+              className="flex-1 min-h-[36px] px-2.5 py-1 rounded border border-[#2F3440] bg-[#1C2028] text-[11px] text-cyan-300 flex items-center justify-center space-x-1.5 whitespace-nowrap"
+            >
+              <Network className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">影響マップ / What-If</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Tab Contents */}
-      {!isCollapsed && (
-        <div className="h-56 p-3 overflow-y-auto">
+      {!effectiveCollapsed && (
+        <div className={`${mobileFullHeight ? 'flex-1 min-h-0' : 'h-60'} p-3 overflow-y-auto`}>
           {activeTab === 'layers' && (
             <div className="h-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-gray-200">
               {(allLayers || LAYER_HIERARCHY).map(layer => {
@@ -166,7 +287,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                           />
                           <span className="font-bold text-sm text-white">{layer}</span>
                         </div>
-                        <span className="font-mono text-xs text-gray-400 bg-black/40 px-2 py-0.5 rounded">
+                        <span className="font-mono tabular-nums text-xs text-gray-300">
                           {count} entities
                         </span>
                       </div>
@@ -204,7 +325,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
             </div>
           )}
 
-          {activeTab === 'timeline' ? (
+          {activeTab === 'timeline' && (
             <div className="h-full grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs text-gray-200">
               {/* Left Column: Timeline Scrubber & Summary */}
               <div className="space-y-2.5 bg-[#1C2028] p-3 rounded-lg border border-[#2F3440] flex flex-col">
@@ -221,14 +342,14 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                       Timeline State を表示する (Phase 3)
                     </span>
                   </label>
-                  <span className="font-mono text-xs bg-[#14161B] px-2 py-0.5 rounded border border-[#2F3440] text-sky-400 font-bold">
+                  <span className="font-mono tabular-nums text-xs bg-[#14161B] px-2 py-0.5 rounded border border-[#2F3440] text-sky-400 font-bold">
                     t = {timestamp}
                   </span>
                 </div>
 
                 {/* Scrubber Slider */}
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-gray-400 font-mono">
+                  <div className="flex justify-between text-[11px] text-gray-400 font-mono tabular-nums">
                     <span>-50</span>
                     <span>0</span>
                     <span>+50</span>
@@ -247,7 +368,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                 </div>
 
                 {/* Change Summary */}
-                <div className="flex-1 flex flex-col space-y-1">
+                <div className="flex-1 flex flex-col space-y-1 min-h-0">
                   <span className="text-[11px] text-gray-400 font-medium">Change Summary (Before → After, §14):</span>
                   <div className="flex-1 bg-[#14161B] border border-[#282C35] p-2 rounded text-[11px] font-mono text-gray-300 overflow-y-auto whitespace-pre-wrap">
                     {changeSummary || "この時点で発生するEventの変化がここに表示されます"}
@@ -290,14 +411,14 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
               </div>
 
               {/* Right Column: Events List & Management */}
-              <div className="bg-[#1C2028] p-3 rounded-lg border border-[#2F3440] flex flex-col space-y-2">
+              <div className="bg-[#1C2028] p-3 rounded-lg border border-[#2F3440] flex flex-col space-y-2 min-h-0">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-gray-200">Registered Events</span>
                   <div className="flex items-center space-x-1.5">
                     <button
                       id="btn-add-event"
                       onClick={onAddEvent}
-                      className="px-2 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded text-[11px] flex items-center space-x-1 transition-colors shadow-sm"
+                      className="px-2 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded text-[11px] flex items-center space-x-1 transition-colors whitespace-nowrap"
                     >
                       <Plus className="w-3 h-3" />
                       <span>Add Event...</span>
@@ -306,7 +427,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                       id="btn-delete-event"
                       onClick={() => selectedEventId && onDeleteEvent(selectedEventId)}
                       disabled={!selectedEventId}
-                      className="px-2 py-1 bg-[#2C303A] hover:bg-red-900/60 text-gray-300 hover:text-red-200 disabled:opacity-40 rounded text-[11px] flex items-center space-x-1 transition-colors"
+                      className="px-2 py-1 bg-[#2C303A] hover:bg-red-900/60 text-gray-300 hover:text-red-200 disabled:opacity-40 rounded text-[11px] flex items-center space-x-1 transition-colors whitespace-nowrap"
                       title="選択したEventを削除"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -331,15 +452,15 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                           <div
                             key={ev.id}
                             onClick={() => onSelectEventId(isSelected ? null : ev.id)}
-                            className={`p-1.5 rounded cursor-pointer text-[11px] font-mono flex items-center justify-between transition-colors ${
+                            className={`p-1.5 rounded cursor-pointer text-[11px] font-mono tabular-nums flex items-center justify-between transition-colors ${
                               isSelected
                                 ? 'bg-sky-950 border border-sky-700 text-sky-200'
                                 : 'hover:bg-[#1E222A] text-gray-300'
                             }`}
                           >
-                            <span>t={ev.timestamp} [{ev.type}]</span>
+                            <span className="truncate">t={ev.timestamp} [{ev.type}]</span>
                             {ev.is_snapshot_point && (
-                              <span className="text-amber-400 text-[10px] font-bold">★snapshot</span>
+                              <span className="text-amber-400 text-[10px] font-bold shrink-0">snapshot</span>
                             )}
                           </div>
                         );
@@ -348,47 +469,141 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                 </div>
               </div>
             </div>
-          ) : (
-            /* Linter Tab Content */
-            <div className="h-full flex flex-col space-y-1.5">
-              <div className="text-[11px] text-gray-400">
-                世界観ルールの検証結果です。行をクリックするとエディタの該当箇所へジャンプします。
-              </div>
+          )}
 
-              <div className="flex-1 overflow-y-auto space-y-1 bg-[#14161B] p-2 rounded-lg border border-[#282C35]">
-                {lintIssues.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-emerald-400 space-x-2 text-xs font-medium">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>問題は見つかりませんでした ✓ (All consistency rules pass)</span>
-                  </div>
-                ) : (
-                  lintIssues.map((issue, idx) => {
-                    const isWarning = issue.severity === 'warning';
+          {activeTab === 'linter' && (
+            /* Upgraded 4-Domain Contradiction Compiler & Quick-Fix Console */
+            <div className="h-full flex flex-col space-y-2 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                {/* Domain Segmented Filter */}
+                <div className="flex items-center space-x-1 bg-[#121418] border border-[#2B2E36] rounded-lg p-0.5 max-w-full overflow-x-auto no-scrollbar">
+                  {DOMAIN_TABS.map(tab => {
+                    const count = tab.id === 'all'
+                      ? effectiveDiagnostics.length
+                      : (countsByDomain?.[tab.id] ?? effectiveDiagnostics.filter(d => d.domain === tab.id).length);
+                    const isActive = domainFilter === tab.id;
                     return (
-                      <div
-                        key={idx}
-                        onClick={() => issue.line && onJumpToLine(issue.line)}
-                        className={`p-2 rounded flex items-start space-x-2 text-xs transition-colors cursor-pointer ${
-                          isWarning
-                            ? 'bg-amber-950/20 border border-amber-900/40 hover:bg-amber-950/40 text-amber-200'
-                            : 'bg-blue-950/20 border border-blue-900/40 hover:bg-blue-950/40 text-blue-200'
+                      <button
+                        key={tab.id}
+                        onClick={() => setDomainFilter(tab.id)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center space-x-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                          isActive
+                            ? 'bg-[#252A36] text-white'
+                            : 'text-gray-400 hover:text-gray-200'
                         }`}
                       >
-                        {isWarning ? (
-                          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                        ) : (
-                          <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                        )}
+                        <span>{tab.label}</span>
+                        <span className="font-mono tabular-nums text-[10px] text-gray-400">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                        <div className="flex-1 font-mono text-[11.5px]">
-                          <span className="font-bold mr-1.5">[{issue.code}]</span>
-                          <span>{issue.message}</span>
+                <div className="text-[11px] text-gray-400 hidden sm:block">
+                  決定論4領域検証 · 行/シーンジャンプとワンクリック修正に対応
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto divide-y divide-[#222630] bg-[#14161B] rounded-lg border border-[#282C35] min-h-[160px]">
+                {filteredDiagnostics.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-emerald-400 space-x-2 text-xs font-medium p-6 text-center">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>この領域で矛盾は見つかりませんでした</span>
+                  </div>
+                ) : (
+                  filteredDiagnostics.map(diag => {
+                    const isError = diag.severity === 'error';
+                    const isWarning = diag.severity === 'warning';
+                    return (
+                      <div
+                        key={diag.id}
+                        className="p-2.5 hover:bg-[#191C24] transition-colors flex flex-col gap-2 text-xs"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-3">
+                          <div className="flex items-start space-x-2 min-w-0">
+                            {isError ? (
+                              <AlertOctagon className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                            ) : isWarning ? (
+                              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                            ) : (
+                              <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                            )}
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-400 font-mono tabular-nums">
+                                <span className={isError ? 'text-rose-300 font-semibold' : isWarning ? 'text-amber-300 font-semibold' : 'text-sky-300 font-semibold'}>
+                                  {diag.title}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>{DOMAIN_LABEL_MAP[diag.domain]}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{diag.code}</span>
+                                {diag.timestamp !== null && diag.timestamp !== undefined && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>t={diag.timestamp}</span>
+                                  </>
+                                )}
+                                {diag.blastRadius.totalImpactedCount > 0 && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="text-cyan-300">
+                                      波及 {diag.blastRadius.totalImpactedCount}箇所
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <p className="text-xs text-gray-200 leading-relaxed break-words">{diag.message}</p>
+                            </div>
+                          </div>
+
+                          {/* Navigation & Impact Buttons */}
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
+                            {diag.line && (
+                              <button
+                                onClick={() => onJumpToLine(diag.line!)}
+                                className="px-2 py-1 rounded border border-[#2F3440] bg-[#1C2028] hover:bg-[#262B36] text-[10.5px] font-mono text-gray-300 whitespace-nowrap"
+                              >
+                                line {diag.line}
+                              </button>
+                            )}
+                            {diag.sceneId && onJumpToStoryScene && (
+                              <button
+                                onClick={() => onJumpToStoryScene(diag.sceneId!)}
+                                className="px-2 py-1 rounded border border-indigo-800/60 bg-indigo-950/50 hover:bg-indigo-900/70 text-[10.5px] text-indigo-200 whitespace-nowrap"
+                              >
+                                シーンへ
+                              </button>
+                            )}
+                            {onOpenImpactMap && (
+                              <button
+                                onClick={() => onOpenImpactMap(diag.id)}
+                                className="px-2 py-1 rounded border border-cyan-800/60 bg-cyan-950/40 hover:bg-cyan-900/60 text-[10.5px] text-cyan-200 flex items-center space-x-1 whitespace-nowrap"
+                                title="この矛盾の影響範囲マップを開く"
+                              >
+                                <Network className="w-3 h-3" />
+                                <span>波及図</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
 
-                        {issue.line && (
-                          <span className="bg-[#1C2028] px-2 py-0.5 rounded border border-[#2F3440] text-[10px] font-mono text-gray-400 shrink-0">
-                            line {issue.line}
-                          </span>
+                        {/* One-Click Quick Fix Strip */}
+                        {diag.quickFixes.length > 0 && onApplyQuickFix && (
+                          <div className="pl-6 flex flex-wrap items-center gap-2">
+                            {diag.quickFixes.map(fix => (
+                              <button
+                                key={fix.id}
+                                onClick={() => onApplyQuickFix(fix)}
+                                className="px-2.5 py-1 rounded border border-emerald-700/60 bg-emerald-950/40 hover:bg-emerald-900/60 text-[11px] text-emerald-200 flex items-center space-x-1.5 transition-colors whitespace-nowrap"
+                                title={`${fix.description} (${fix.previewBefore} → ${fix.previewAfter})`}
+                              >
+                                <Zap className="w-3 h-3 text-emerald-400" />
+                                <span>{fix.label}</span>
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
                     );

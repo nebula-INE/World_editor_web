@@ -66,6 +66,13 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
   const [hasFit, setHasFit] = useState(false);
   const [dragMoved, setDragMoved] = useState(false);
+  const [mobileLegendOpen, setMobileLegendOpen] = useState(false);
+
+  // Pointer & pinch tracking for unified mouse + touch gestures
+  const lastPointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStateRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
 
   // Search & Focus state
   const [searchQuery, setSearchQuery] = useState('');
@@ -353,11 +360,36 @@ export const GraphView: React.FC<GraphViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [panBy, fitToView]);
 
-  // Mouse Down - starts panning, node drag, or rubberband selection
-  const handleMouseDown = (e: React.MouseEvent) => {
-    // Close context menu on any mouse down
+  const clearLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  // Pointer Down - unified mouse + touch panning, pinch-zoom, node drag, or rubberband selection
+  const handlePointerDown = (e: React.PointerEvent) => {
     if (contextMenu.visible) {
       setContextMenu({ visible: false, x: 0, y: 0, entity: null });
+    }
+
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
+
+    // 2-finger pinch gesture start
+    if (activePointersRef.current.size === 2) {
+      clearLongPress();
+      setIsPanning(false);
+      setDraggingNodeId(null);
+      setSelectionBox(null);
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchStateRef.current = {
+        dist: Math.max(dist, 1),
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2,
+      };
+      return;
     }
 
     // Middle click (button 1) or right click (button 2) always pans
@@ -369,7 +401,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
       return;
     }
 
-    // Left click on background
+    // Primary button / touch on background
     if (e.button === 0) {
       const target = e.target as HTMLElement | SVGElement;
       const isNode = target.closest('[data-node="true"]');
@@ -377,7 +409,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
       if (!isNode && !isBadge) {
         if (e.shiftKey) {
-          // Shift + Click on background starts rubberband box selection
           setSelectionBox({
             startX: e.clientX,
             startY: e.clientY,
@@ -386,7 +417,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
           });
           setDragMoved(false);
         } else {
-          // Standard pan
           setIsPanning(true);
           setPanStart({ x: e.clientX - transform.x, y: e.clientY - transform.y });
           setDragMoved(false);
@@ -396,12 +426,50 @@ export const GraphView: React.FC<GraphViewProps> = ({
     }
   };
 
-  // Global window listeners for smooth dragging and box selection
+  // Global window pointer listeners for smooth mouse & touch dragging, panning, pinch-zoom, and box selection
   useEffect(() => {
-    const handleGlobalMouseMove = (e: MouseEvent) => {
+    const handleGlobalPointerMove = (e: PointerEvent) => {
+      if (activePointersRef.current.has(e.pointerId)) {
+        activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // Handle 2-finger pinch-to-zoom
+      if (activePointersRef.current.size === 2 && pinchStateRef.current && containerRef.current) {
+        const pts = Array.from(activePointersRef.current.values());
+        const dist = Math.max(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y), 1);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+
+        const rect = containerRef.current.getBoundingClientRect();
+        const prevPinch = pinchStateRef.current;
+        const zoomFactor = dist / prevPinch.dist;
+        const panDx = midX - prevPinch.midX;
+        const panDy = midY - prevPinch.midY;
+
+        setTransform(prev => {
+          const newScale = Math.min(Math.max(prev.scale * zoomFactor, 0.15), 3.5);
+          const localMidX = midX - rect.left;
+          const localMidY = midY - rect.top;
+          return {
+            scale: newScale,
+            x: localMidX - (localMidX - prev.x) * (newScale / prev.scale) + panDx,
+            y: localMidY - (localMidY - prev.y) * (newScale / prev.scale) + panDy,
+          };
+        });
+
+        pinchStateRef.current = { dist, midX, midY };
+        return;
+      }
+
       if (selectionBox) {
         setSelectionBox(prev => prev ? ({ ...prev, currentX: e.clientX, currentY: e.clientY }) : null);
         return;
+      }
+
+      const rawDx = e.clientX - lastPointerRef.current.x;
+      const rawDy = e.clientY - lastPointerRef.current.y;
+      if (Math.hypot(rawDx, rawDy) > 4) {
+        clearLongPress();
       }
 
       if (isPanning) {
@@ -413,12 +481,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
         }));
       } else if (draggingNodeId && positions[draggingNodeId]) {
         setDragMoved(true);
-        const dx = e.movementX / transform.scale;
-        const dy = e.movementY / transform.scale;
+        const dx = rawDx / transform.scale;
+        const dy = rawDy / transform.scale;
 
         setPositions(prev => {
           const next = { ...prev };
-          // If the dragged node is part of a multi-selection, move ALL selected nodes together!
           if (selectedNodeIds.has(draggingNodeId) && selectedNodeIds.size > 1) {
             selectedNodeIds.forEach(id => {
               if (next[id]) {
@@ -437,9 +504,17 @@ export const GraphView: React.FC<GraphViewProps> = ({
           return next;
         });
       }
+
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
     };
 
-    const handleGlobalMouseUp = (e: MouseEvent) => {
+    const handleGlobalPointerUp = (e: PointerEvent) => {
+      clearLongPress();
+      activePointersRef.current.delete(e.pointerId);
+      if (activePointersRef.current.size < 2) {
+        pinchStateRef.current = null;
+      }
+
       if (selectionBox && containerRef.current) {
         const rect = containerRef.current.getBoundingClientRect();
         const boxLeft = Math.min(selectionBox.startX, selectionBox.currentX) - rect.left;
@@ -447,7 +522,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
         const boxTop = Math.min(selectionBox.startY, selectionBox.currentY) - rect.top;
         const boxBottom = Math.max(selectionBox.startY, selectionBox.currentY) - rect.top;
 
-        // Convert box coordinates to SVG world space
         const worldLeft = (boxLeft - transform.x) / transform.scale;
         const worldRight = (boxRight - transform.x) / transform.scale;
         const worldTop = (boxTop - transform.y) / transform.scale;
@@ -469,16 +543,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
       setDraggingNodeId(null);
     };
 
-    if (isPanning || draggingNodeId || selectionBox) {
-      window.addEventListener('mousemove', handleGlobalMouseMove);
-      window.addEventListener('mouseup', handleGlobalMouseUp);
-    }
+    window.addEventListener('pointermove', handleGlobalPointerMove);
+    window.addEventListener('pointerup', handleGlobalPointerUp);
+    window.addEventListener('pointercancel', handleGlobalPointerUp);
 
     return () => {
-      window.removeEventListener('mousemove', handleGlobalMouseMove);
-      window.removeEventListener('mouseup', handleGlobalMouseUp);
+      window.removeEventListener('pointermove', handleGlobalPointerMove);
+      window.removeEventListener('pointerup', handleGlobalPointerUp);
+      window.removeEventListener('pointercancel', handleGlobalPointerUp);
     };
-  }, [isPanning, draggingNodeId, positions, panStart, transform, selectionBox, selectedNodeIds, entities]);
+  }, [isPanning, draggingNodeId, positions, panStart, transform, selectionBox, selectedNodeIds, entities, clearLongPress]);
 
   const getLineDash = (status: string) => {
     if (status === 'hypothetical') return '6 4';
@@ -493,7 +567,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
       tabIndex={0}
       style={{ touchAction: 'none' }}
       className="h-full w-full bg-[#111317] relative overflow-hidden select-none flex flex-col focus:outline-none"
-      onMouseDown={handleMouseDown}
+      onPointerDown={handlePointerDown}
       onContextMenu={(e) => {
         if (dragMoved) {
           e.preventDefault();
@@ -507,227 +581,273 @@ export const GraphView: React.FC<GraphViewProps> = ({
         }
       }}
     >
-      {/* Top Left Toolbar */}
-      <div className="absolute top-3 left-3 z-10 flex items-center space-x-1.5 bg-[#1C2028]/90 backdrop-blur border border-[#2F3440] p-1 rounded-md shadow-lg text-xs text-gray-300">
-        <span className="px-2 py-0.5 font-medium text-gray-200 border-r border-[#2F3440] flex items-center space-x-1">
-          <Compass className="w-3.5 h-3.5 text-indigo-400" />
-          <span>Graph Canvas</span>
-        </span>
+      {/* Top Floating Overlays: Responsive Wrap Layout so Left & Right Toolbars Never Collide */}
+      <div className="pointer-events-none absolute top-2.5 inset-x-2.5 z-10 flex flex-wrap items-start justify-between gap-2">
+        {/* Toolbar */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="pointer-events-auto flex flex-wrap items-center gap-1 bg-[#1C2028]/90 backdrop-blur border border-[#2F3440] p-1 rounded-md shadow-lg text-xs text-gray-300 max-w-full"
+        >
+          <span className="hidden lg:flex px-2 py-0.5 font-medium text-gray-200 border-r border-[#2F3440] items-center space-x-1 whitespace-nowrap">
+            <Compass className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Graph Canvas</span>
+          </span>
 
-        <button
-          id="btn-zoom-in"
-          onClick={() => setTransform(prev => ({ ...prev, scale: Math.min(prev.scale * 1.2, 3.5) }))}
-          className="p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
-          title="Zoom In (Ctrl + Wheel Up)"
-        >
-          <ZoomIn className="w-3.5 h-3.5" />
-        </button>
-        <button
-          id="btn-zoom-out"
-          onClick={() => setTransform(prev => ({ ...prev, scale: Math.max(prev.scale / 1.2, 0.15) }))}
-          className="p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
-          title="Zoom Out (Ctrl + Wheel Down)"
-        >
-          <ZoomOut className="w-3.5 h-3.5" />
-        </button>
-        <button
-          id="btn-fit-view"
-          onClick={fitToView}
-          className="p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
-          title="全体表示 (Fit into view)"
-        >
-          <Maximize2 className="w-3.5 h-3.5" />
-        </button>
-        <button
-          id="btn-center-camera"
-          onClick={centerCamera}
-          className="p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
-          title="カメラを中心(0,0)にリセット"
-        >
-          <Crosshair className="w-3.5 h-3.5" />
-        </button>
-
-        <span className="h-3 w-[1px] bg-[#2F3440]" />
-
-        {/* Layer Swimlane Auto-Align Button */}
-        <button
-          id="btn-auto-align-layer"
-          onClick={handleAutoAlignByLayer}
-          className="flex items-center space-x-1 px-1.5 py-1 bg-indigo-950/40 hover:bg-indigo-900/60 text-indigo-300 border border-indigo-800/40 rounded transition-colors"
-          title="所属レイヤーごとに帯状スイムレーンへ自動整列"
-        >
-          <LayoutGrid className="w-3.5 h-3.5 text-indigo-400" />
-          <span className="text-[11px] font-medium">レイヤー整列</span>
-        </button>
-
-        <button
-          id="btn-reset-layout"
-          onClick={() => {
-            const total = entities.length;
-            const radius = Math.max(160, 60 * total);
-            const cx = radius + 100;
-            const cy = radius + 100;
-            const next: Record<string, { x: number; y: number }> = {};
-            entities.forEach((entity, i) => {
-              const angle = (2 * Math.PI * i) / total;
-              next[entity.id] = {
-                x: cx + radius * Math.cos(angle),
-                y: cy + radius * Math.sin(angle),
-              };
-            });
-            setPositions(next);
-            setTimeout(() => fitToView(), 30);
-          }}
-          className="p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
-          title="円形レイアウト再配置"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Quick Add Node Button */}
-        {onAddEntity && (
           <button
-            id="btn-quick-add-node"
-            onClick={() => setIsAddNodeOpen(true)}
-            className="flex items-center space-x-1 px-1.5 py-1 bg-[#252A36] hover:bg-[#2F3646] text-sky-300 border border-[#3A4254] rounded transition-colors"
-            title="キャンバスに新しいエンティティを追加"
+            id="btn-zoom-in"
+            onClick={() => setTransform(prev => ({ ...prev, scale: Math.min(prev.scale * 1.2, 3.5) }))}
+            className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
+            title="Zoom In (Ctrl + Wheel Up)"
           >
-            <Plus className="w-3 h-3 text-sky-400" />
-            <span className="text-[11px]">ノード追加</span>
+            <ZoomIn className="w-3.5 h-3.5" />
           </button>
-        )}
+          <button
+            id="btn-zoom-out"
+            onClick={() => setTransform(prev => ({ ...prev, scale: Math.max(prev.scale / 1.2, 0.15) }))}
+            className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
+            title="Zoom Out (Ctrl + Wheel Down)"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <button
+            id="btn-fit-view"
+            onClick={fitToView}
+            className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
+            title="全体表示 (Fit into view)"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            id="btn-center-camera"
+            onClick={centerCamera}
+            className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
+            title="カメラを中心(0,0)にリセット"
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+          </button>
 
-        <span className="text-[11px] text-gray-400 pl-1 font-mono">
-          {Math.round(transform.scale * 100)}%
-        </span>
-      </div>
+          <span className="h-3 w-[1px] bg-[#2F3440]" />
 
-      {/* Top Right: Search & Stats Bar */}
-      <div className="absolute top-3 right-3 z-10 flex items-center space-x-2">
-        {/* Search Input / Button */}
-        <div className="relative">
-          {isSearchOpen ? (
-            <div className="flex items-center bg-[#181B22]/95 border border-indigo-500/80 rounded-lg px-2.5 py-1 shadow-2xl text-xs space-x-1.5 animate-fadeIn">
-              <Search className="w-3.5 h-3.5 text-indigo-400" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && matchedEntities.length > 0) {
-                    focusOnEntity(matchedEntities[0].id);
-                  } else if (e.key === 'Escape') {
-                    setIsSearchOpen(false);
-                    setSearchQuery('');
-                  }
-                }}
-                placeholder="ノード名・レイヤー・種別..."
-                className="bg-transparent border-none text-white text-xs outline-none w-48 placeholder-gray-500"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="text-gray-400 hover:text-gray-200"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-              <span className="text-[10px] text-gray-400 font-mono">
-                {matchedEntities.length}/{entities.length}
-              </span>
-              <button
-                onClick={() => {
-                  setIsSearchOpen(false);
-                  setSearchQuery('');
-                }}
-                className="p-0.5 text-gray-400 hover:text-gray-200"
-                title="閉じる (Esc)"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
+          {/* Layer Swimlane Auto-Align Button */}
+          <button
+            id="btn-auto-align-layer"
+            onClick={handleAutoAlignByLayer}
+            className="flex items-center space-x-1 px-1.5 py-1 bg-indigo-950/40 hover:bg-indigo-900/60 text-indigo-300 border border-indigo-800/40 rounded transition-colors whitespace-nowrap"
+            title="所属レイヤーごとに帯状スイムレーンへ自動整列"
+          >
+            <LayoutGrid className="w-3.5 h-3.5 text-indigo-400" />
+            <span className="hidden sm:inline text-[11px] font-medium">レイヤー整列</span>
+          </button>
+
+          <button
+            id="btn-reset-layout"
+            onClick={() => {
+              const total = entities.length;
+              const radius = Math.max(160, 60 * total);
+              const cx = radius + 100;
+              const cy = radius + 100;
+              const next: Record<string, { x: number; y: number }> = {};
+              entities.forEach((entity, i) => {
+                const angle = (2 * Math.PI * i) / total;
+                next[entity.id] = {
+                  x: cx + radius * Math.cos(angle),
+                  y: cy + radius * Math.sin(angle),
+                };
+              });
+              setPositions(next);
+              setTimeout(() => fitToView(), 30);
+            }}
+            className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
+            title="円形レイアウト再配置"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Quick Add Node Button */}
+          {onAddEntity && (
             <button
-              onClick={() => {
-                setIsSearchOpen(true);
-                setTimeout(() => searchInputRef.current?.focus(), 50);
-              }}
-              className="flex items-center space-x-1.5 bg-[#1C2028]/90 hover:bg-[#252A36] backdrop-blur border border-[#2F3440] px-2.5 py-1 rounded-md text-xs text-gray-300 shadow-md transition-colors"
-              title="ノードを検索 (Ctrl + F)"
+              id="btn-quick-add-node"
+              onClick={() => setIsAddNodeOpen(true)}
+              className="flex items-center space-x-1 px-1.5 py-1 bg-[#252A36] hover:bg-[#2F3646] text-sky-300 border border-[#3A4254] rounded transition-colors whitespace-nowrap"
+              title="キャンバスに新しいエンティティを追加"
             >
-              <Search className="w-3.5 h-3.5 text-gray-400" />
-              <span>検索</span>
-              <kbd className="text-[10px] bg-[#14161C] border border-[#2F3440] rounded px-1 text-gray-400 font-mono">
-                Ctrl+F
-              </kbd>
+              <Plus className="w-3 h-3 text-sky-400" />
+              <span className="hidden sm:inline text-[11px]">ノード追加</span>
             </button>
           )}
 
-          {/* Search Results Dropdown */}
-          {isSearchOpen && searchQuery.trim() !== '' && matchedEntities.length > 0 && (
-            <div className="absolute top-full right-0 mt-1.5 w-64 max-h-56 overflow-y-auto bg-[#181B22]/95 border border-[#2F3440] rounded-lg shadow-2xl p-1 z-30 divide-y divide-[#252A36]">
-              {matchedEntities.slice(0, 10).map(ent => {
-                const layerCol = getLayerColor(ent.layer);
-                return (
-                  <button
-                    key={ent.id}
-                    onClick={() => focusOnEntity(ent.id)}
-                    className="w-full text-left px-2.5 py-1.5 hover:bg-[#252A36] rounded text-xs flex items-center justify-between transition-colors"
-                  >
-                    <div className="flex items-center space-x-2">
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: LAYER_COLORS[ent.type] || '#9AA0A6' }} />
-                      <span className="font-semibold text-gray-100">{ent.name}</span>
-                    </div>
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded" style={{ backgroundColor: layerCol.bgRgba, color: layerCol.textHex }}>
-                      {ent.layer || '未分類'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <span className="text-[11px] text-gray-400 pl-1 font-mono tabular-nums">
+            {Math.round(transform.scale * 100)}%
+          </span>
         </div>
 
-        {/* Legend */}
-        <div className="flex items-center space-x-2 bg-[#1C2028]/90 backdrop-blur border border-[#2F3440] px-2.5 py-1 rounded-md text-[11px] text-gray-400 shadow-md">
-          <span className="flex items-center space-x-1">
-            <span className="w-2 h-2 rounded-full bg-[#5B8DEF]" />
-            <span>Char</span>
-          </span>
-          <span className="flex items-center space-x-1">
-            <span className="w-2 h-2 rounded-full bg-[#E0A73C]" />
-            <span>Org</span>
-          </span>
-          <span className="flex items-center space-x-1">
-            <span className="w-2 h-2 rounded-full bg-[#5FB878]" />
-            <span>Loc</span>
-          </span>
-          <span className="text-gray-600">|</span>
-          <span className="flex items-center space-x-1 text-purple-300 font-medium">
-            <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
-            <span>越境関係</span>
-          </span>
-          <span className="text-gray-600">|</span>
-          <span className="text-gray-300 font-mono">
-            {selectedNodeIds.size > 0 ? (
-              <span className="text-sky-400 font-semibold">{selectedNodeIds.size} 選択中</span>
+        {/* Right Group: Search & Stats / Legend */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="pointer-events-auto flex items-center space-x-1.5 sm:space-x-2 max-w-full"
+        >
+          {/* Search Input / Button */}
+          <div className="relative">
+            {isSearchOpen ? (
+              <div className="flex items-center bg-[#181B22]/95 border border-indigo-500/80 rounded-lg px-2.5 py-1 shadow-2xl text-xs space-x-1.5">
+                <Search className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && matchedEntities.length > 0) {
+                      focusOnEntity(matchedEntities[0].id);
+                    } else if (e.key === 'Escape') {
+                      setIsSearchOpen(false);
+                      setSearchQuery('');
+                    }
+                  }}
+                  placeholder="ノード名・レイヤー..."
+                  className="bg-transparent border-none text-white text-xs outline-none w-32 sm:w-48 placeholder-gray-500"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="text-gray-400 hover:text-gray-200"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+                <span className="text-[10px] text-gray-400 font-mono tabular-nums">
+                  {matchedEntities.length}/{entities.length}
+                </span>
+                <button
+                  onClick={() => {
+                    setIsSearchOpen(false);
+                    setSearchQuery('');
+                  }}
+                  className="p-0.5 text-gray-400 hover:text-gray-200"
+                  title="閉じる (Esc)"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             ) : (
-              `${entities.length} nodes, ${relations.length} edges`
+              <button
+                onClick={() => {
+                  setIsSearchOpen(true);
+                  setTimeout(() => searchInputRef.current?.focus(), 50);
+                }}
+                className="flex items-center space-x-1.5 bg-[#1C2028]/90 hover:bg-[#252A36] backdrop-blur border border-[#2F3440] px-2.5 py-1.5 sm:py-1 rounded-md text-xs text-gray-300 shadow-md transition-colors whitespace-nowrap"
+                title="ノードを検索 (Ctrl + F)"
+              >
+                <Search className="w-3.5 h-3.5 text-gray-400" />
+                <span>検索</span>
+                <kbd className="hidden md:inline text-[10px] bg-[#14161C] border border-[#2F3440] rounded px-1 text-gray-400 font-mono">
+                  Ctrl+F
+                </kbd>
+              </button>
             )}
-          </span>
+
+            {/* Search Results Dropdown */}
+            {isSearchOpen && searchQuery.trim() !== '' && matchedEntities.length > 0 && (
+              <div className="absolute top-full left-0 sm:left-auto sm:right-0 mt-1.5 w-60 sm:w-64 max-h-56 overflow-y-auto bg-[#181B22]/95 border border-[#2F3440] rounded-lg shadow-2xl p-1 z-30 divide-y divide-[#252A36]">
+                {matchedEntities.slice(0, 10).map(ent => {
+                  const layerCol = getLayerColor(ent.layer);
+                  return (
+                    <button
+                      key={ent.id}
+                      onClick={() => focusOnEntity(ent.id)}
+                      className="w-full text-left px-2.5 py-2 sm:py-1.5 hover:bg-[#252A36] rounded text-xs flex items-center justify-between transition-colors"
+                    >
+                      <div className="flex items-center space-x-2 min-w-0">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: LAYER_COLORS[ent.type] || '#9AA0A6' }} />
+                        <span className="font-semibold text-gray-100 truncate">{ent.name}</span>
+                      </div>
+                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded shrink-0" style={{ backgroundColor: layerCol.bgRgba, color: layerCol.textHex }}>
+                        {ent.layer || '未分類'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Mobile Compact Stats / Legend Toggle (< md) */}
+          <div className="relative md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileLegendOpen(prev => !prev)}
+              className="flex items-center space-x-1.5 bg-[#1C2028]/90 backdrop-blur border border-[#2F3440] px-2.5 py-1.5 rounded-md text-[11px] font-mono tabular-nums text-gray-300 shadow-md whitespace-nowrap"
+            >
+              <span>{entities.length}n · {relations.length}e</span>
+            </button>
+            {mobileLegendOpen && (
+              <div className="absolute right-0 top-full mt-1.5 w-44 bg-[#181B22]/95 border border-[#2F3440] rounded-lg shadow-xl p-2.5 text-[11px] text-gray-300 space-y-1.5 z-30">
+                <div className="flex items-center space-x-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#5B8DEF]" />
+                  <span>Character (人物)</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#E0A73C]" />
+                  <span>Organization (組織)</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#5FB878]" />
+                  <span>Location (場所)</span>
+                </div>
+                <div className="flex items-center space-x-2 text-purple-300">
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
+                  <span>越境関係 (点線)</span>
+                </div>
+                <div className="pt-1 border-t border-[#2A2E38] text-[10px] text-gray-400">
+                  長押しでノードメニュー / 2本指でズーム
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Legend */}
+          <div className="hidden md:flex items-center space-x-2 bg-[#1C2028]/90 backdrop-blur border border-[#2F3440] px-2.5 py-1 rounded-md text-[11px] text-gray-400 shadow-md whitespace-nowrap">
+            <span className="flex items-center space-x-1">
+              <span className="w-2 h-2 rounded-full bg-[#5B8DEF]" />
+              <span>Char</span>
+            </span>
+            <span className="flex items-center space-x-1">
+              <span className="w-2 h-2 rounded-full bg-[#E0A73C]" />
+              <span>Org</span>
+            </span>
+            <span className="flex items-center space-x-1">
+              <span className="w-2 h-2 rounded-full bg-[#5FB878]" />
+              <span>Loc</span>
+            </span>
+            <span className="text-gray-600">|</span>
+            <span className="flex items-center space-x-1 text-purple-300 font-medium">
+              <span className="w-2 h-2 rounded-full bg-purple-500" />
+              <span>越境関係</span>
+            </span>
+            <span className="text-gray-600">|</span>
+            <span className="text-gray-300 font-mono tabular-nums">
+              {selectedNodeIds.size > 0 ? (
+                <span className="text-sky-400 font-semibold">{selectedNodeIds.size} 選択中</span>
+              ) : (
+                `${entities.length} nodes, ${relations.length} edges`
+              )}
+            </span>
+          </div>
         </div>
       </div>
 
       {/* Floating Camera Directional Controller (D-Pad) */}
-      <div className="absolute bottom-4 right-4 z-10 flex flex-col items-center bg-[#181B22]/90 backdrop-blur border border-[#2A2F3B] p-1.5 rounded-xl shadow-xl">
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-10 flex flex-col items-center bg-[#181B22]/90 backdrop-blur border border-[#2A2F3B] p-1.5 rounded-xl shadow-xl scale-90 sm:scale-100 origin-bottom-right"
+      >
         <div className="text-[9px] uppercase tracking-wider text-gray-400 font-bold mb-1 flex items-center space-x-1">
           <Move className="w-2.5 h-2.5 text-sky-400" />
           <span>Pan</span>
         </div>
         <button
           onClick={() => panBy(0, 50)}
-          className="p-1 hover:bg-[#252A36] text-gray-300 hover:text-white rounded"
+          className="p-1.5 sm:p-1 hover:bg-[#252A36] text-gray-300 hover:text-white rounded"
           title="上へスクロール (ArrowUp)"
         >
           <ArrowUp className="w-3.5 h-3.5" />
@@ -735,21 +855,21 @@ export const GraphView: React.FC<GraphViewProps> = ({
         <div className="flex items-center space-x-1 my-0.5">
           <button
             onClick={() => panBy(50, 0)}
-            className="p-1 hover:bg-[#252A36] text-gray-300 hover:text-white rounded"
+            className="p-1.5 sm:p-1 hover:bg-[#252A36] text-gray-300 hover:text-white rounded"
             title="左へスクロール (ArrowLeft)"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={centerCamera}
-            className="p-1 bg-[#20242D] hover:bg-sky-600/30 text-sky-400 rounded"
+            className="p-1.5 sm:p-1 bg-[#20242D] hover:bg-sky-600/30 text-sky-400 rounded"
             title="中央に戻す"
           >
             <Crosshair className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => panBy(-50, 0)}
-            className="p-1 hover:bg-[#252A36] text-gray-300 hover:text-white rounded"
+            className="p-1.5 sm:p-1 hover:bg-[#252A36] text-gray-300 hover:text-white rounded"
             title="右へスクロール (ArrowRight)"
           >
             <ArrowRight className="w-3.5 h-3.5" />
@@ -757,7 +877,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         </div>
         <button
           onClick={() => panBy(0, -50)}
-          className="p-1 hover:bg-[#252A36] text-gray-300 hover:text-white rounded"
+          className="p-1.5 sm:p-1 hover:bg-[#252A36] text-gray-300 hover:text-white rounded"
           title="下へスクロール (ArrowDown)"
         >
           <ArrowDown className="w-3.5 h-3.5" />
@@ -978,22 +1098,43 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 transform={`translate(${pos.x}, ${pos.y})`}
                 opacity={isDimmed ? 0.25 : 1}
                 className="cursor-grab active:cursor-grabbing transition-opacity duration-150"
-                onMouseDown={(e) => {
+                onPointerDown={(e) => {
                   if (e.button === 0) {
                     e.stopPropagation();
-                    setDraggingNodeId(entity.id);
-                    setDragMoved(false);
+                    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                    lastPointerRef.current = { x: e.clientX, y: e.clientY };
 
-                    if (e.shiftKey) {
-                      // Toggle selection
-                      setSelectedNodeIds(prev => {
-                        const next = new Set(prev);
-                        if (next.has(entity.id)) next.delete(entity.id);
-                        else next.add(entity.id);
-                        return next;
-                      });
-                    } else if (!selectedNodeIds.has(entity.id)) {
-                      setSelectedNodeIds(new Set([entity.id]));
+                    if (activePointersRef.current.size === 1) {
+                      setDraggingNodeId(entity.id);
+                      setDragMoved(false);
+
+                      if (e.shiftKey) {
+                        setSelectedNodeIds(prev => {
+                          const next = new Set(prev);
+                          if (next.has(entity.id)) next.delete(entity.id);
+                          else next.add(entity.id);
+                          return next;
+                        });
+                      } else if (!selectedNodeIds.has(entity.id)) {
+                        setSelectedNodeIds(new Set([entity.id]));
+                      }
+
+                      // Long press on touch opens context menu cleanly clamped within viewport
+                      if (e.pointerType === 'touch') {
+                        const pressX = e.clientX;
+                        const pressY = e.clientY;
+                        clearLongPress();
+                        longPressTimerRef.current = window.setTimeout(() => {
+                          setDraggingNodeId(null);
+                          setContextMenu({
+                            visible: true,
+                            x: pressX,
+                            y: pressY,
+                            entity,
+                          });
+                          setSelectedNodeIds(new Set([entity.id]));
+                        }, 550);
+                      }
                     }
                   }
                 }}
@@ -1094,11 +1235,15 @@ export const GraphView: React.FC<GraphViewProps> = ({
         )}
       </svg>
 
-      {/* Node Right-Click Context Menu */}
+      {/* Node Right-Click / Long-Press Context Menu */}
       {contextMenu.visible && contextMenu.entity && (
         <div
-          style={{ top: contextMenu.y, left: contextMenu.x }}
-          className="fixed z-50 bg-[#181B22] border border-[#2F3440] rounded-xl shadow-2xl p-1.5 min-w-[200px] text-xs space-y-1 animate-fadeIn"
+          style={{
+            top: Math.max(8, Math.min(contextMenu.y, typeof window !== 'undefined' ? window.innerHeight - 260 : contextMenu.y)),
+            left: Math.max(8, Math.min(contextMenu.x, typeof window !== 'undefined' ? window.innerWidth - 216 : contextMenu.x)),
+          }}
+          className="fixed z-50 bg-[#181B22] border border-[#2F3440] rounded-xl shadow-2xl p-1.5 w-[204px] text-xs space-y-1"
+          onPointerDown={e => e.stopPropagation()}
           onClick={e => e.stopPropagation()}
         >
           <div className="px-3 py-1.5 border-b border-[#2A2F3B] flex items-center justify-between">
@@ -1158,8 +1303,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
       {/* Quick Add Node Modal */}
       {isAddNodeOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-sm shadow-2xl p-5 space-y-4 animate-fadeIn">
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4"
+        >
+          <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-2xl p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-[#2F3440]">
               <h3 className="text-sm font-bold text-white flex items-center space-x-1.5">
                 <Plus className="w-4 h-4 text-sky-400" />

@@ -107,30 +107,30 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
   const concepts = (bibleData.categorizedEntities['概念・現象・法則'] || []).filter(filterEntity);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#11151f] border border-slate-700/80 rounded-xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-[115] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-[#11151f] border border-slate-700/80 rounded-xl shadow-2xl w-full max-w-5xl max-h-[92dvh] flex flex-col overflow-hidden text-slate-100">
         
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-[#151a26]">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-              <BookOpen className="w-5 h-5" />
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-slate-800 bg-[#151a26] shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="p-1.5 sm:p-2 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
+              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-                世界設定資料集 (World Bible Wiki)
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-bold text-slate-100 truncate">
+                世界設定資料集 (World Bible)
               </h2>
-              <p className="text-xs text-slate-400">
-                『{bibleData.title}』の世界観、レイヤー構造、名鑑、年代記の統合事典
+              <p className="text-[11px] sm:text-xs text-slate-400 truncate">
+                『{bibleData.title}』の統合事典
               </p>
             </div>
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               onClick={handleCopyMarkdown}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors"
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
               title="Markdown形式でクリップボードにコピー"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -139,7 +139,7 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
 
             <button
               onClick={handleDownloadMarkdown}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors"
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
               title="Markdownファイル (.md) をダウンロード"
             >
               <Download className="w-3.5 h-3.5" />
@@ -148,7 +148,7 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
 
             <button
               onClick={handleDownloadHtml}
-              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white flex items-center gap-1.5 transition-colors shadow-sm"
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white flex items-center gap-1.5 transition-colors shadow-sm whitespace-nowrap"
               title="単体閲覧用HTMLファイル (.html) を保存"
             >
               <FileCode className="w-3.5 h-3.5" />
@@ -157,7 +157,7 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
 
             <button
               onClick={handlePrint}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors"
+              className="hidden sm:flex px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 items-center gap-1.5 transition-colors whitespace-nowrap"
               title="ブラウザ印刷およびPDF保存"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -166,7 +166,7 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
 
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors ml-1"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -174,14 +174,14 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
         </div>
 
         {/* Search & Statistics Bar */}
-        <div className="px-6 py-3 border-b border-slate-800 bg-[#131722] flex flex-wrap items-center justify-between gap-4">
-          <div className="relative flex-1 min-w-[240px] max-w-md">
+        <div className="px-3.5 sm:px-6 py-2.5 sm:py-3 border-b border-slate-800 bg-[#131722] flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 shrink-0">
+          <div className="relative flex-1 min-w-0 sm:min-w-[240px] max-w-md w-full sm:w-auto">
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="人物名、レイヤー、キーワードを事典内検索..."
+              placeholder="人物名、レイヤー、キーワードを検索..."
               className="w-full pl-9 pr-3 py-1.5 bg-[#0f121a] border border-slate-700/80 rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
             />
             {searchQuery && (
@@ -194,69 +194,69 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-slate-400">
-            <span className="bg-slate-800/80 px-2.5 py-1 rounded border border-slate-700/50">
-              要素: <strong className="text-indigo-400 font-mono">{bibleData.totalEntities}</strong> 件
+          <div className="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs text-slate-400">
+            <span className="bg-slate-800/80 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded border border-slate-700/50">
+              要素: <strong className="text-indigo-400 font-mono tabular-nums">{bibleData.totalEntities}</strong>
             </span>
-            <span className="bg-slate-800/80 px-2.5 py-1 rounded border border-slate-700/50">
-              相関関係: <strong className="text-emerald-400 font-mono">{bibleData.totalRelations}</strong> 本
+            <span className="bg-slate-800/80 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded border border-slate-700/50">
+              関係: <strong className="text-emerald-400 font-mono tabular-nums">{bibleData.totalRelations}</strong>
             </span>
-            <span className="bg-slate-800/80 px-2.5 py-1 rounded border border-slate-700/50">
-              事件数: <strong className="text-amber-400 font-mono">{bibleData.totalEvents}</strong> 件
+            <span className="bg-slate-800/80 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded border border-slate-700/50">
+              事件: <strong className="text-amber-400 font-mono tabular-nums">{bibleData.totalEvents}</strong>
             </span>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-slate-800 px-6 bg-[#141926]">
+        <div className="flex border-b border-slate-800 px-3 sm:px-6 bg-[#141926] overflow-x-auto no-scrollbar shrink-0">
           <button
             onClick={() => setActiveTab('characters')}
-            className={`px-4 py-3 text-sm font-medium border-b-2 flex items-center gap-2 transition-colors ${
+            className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'characters'
                 ? 'border-indigo-500 text-indigo-400 bg-indigo-500/5'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Users className="w-4 h-4" />
-            キャスト・人物名鑑 ({characters.length})
+            <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span>人物名鑑 ({characters.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('layers')}
-            className={`px-4 py-3 text-sm font-medium border-b-2 flex items-center gap-2 transition-colors ${
+            className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'layers'
                 ? 'border-indigo-500 text-indigo-400 bg-indigo-500/5'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Layers className="w-4 h-4" />
-            世界構造・レイヤー ({bibleData.layers.length})
+            <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span>レイヤー ({bibleData.layers.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('lore')}
-            className={`px-4 py-3 text-sm font-medium border-b-2 flex items-center gap-2 transition-colors ${
+            className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'lore'
                 ? 'border-indigo-500 text-indigo-400 bg-indigo-500/5'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Shield className="w-4 h-4" />
-            勢力・舞台・アイテム・法則 ({factions.length + locations.length + items.length + concepts.length})
+            <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span>勢力・舞台・法則 ({factions.length + locations.length + items.length + concepts.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('timeline')}
-            className={`px-4 py-3 text-sm font-medium border-b-2 flex items-center gap-2 transition-colors ${
+            className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'timeline'
                 ? 'border-indigo-500 text-indigo-400 bg-indigo-500/5'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Clock className="w-4 h-4" />
-            年代記・タイムライン ({bibleData.events.length})
+            <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span>年代記 ({bibleData.events.length})</span>
           </button>
         </div>
 
         {/* Tab Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+        <div className="p-3.5 sm:p-6 overflow-y-auto flex-1 space-y-5 sm:space-y-6">
 
           {/* TAB 1: CHARACTERS */}
           {activeTab === 'characters' && (
@@ -510,11 +510,11 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-800 bg-[#151a26] flex items-center justify-between text-xs text-slate-400">
-          <span>Axral Codex 統合世界観エンジンにより同期中</span>
+        <div className="px-3.5 sm:px-6 py-3 border-t border-slate-800 bg-[#151a26] flex items-center justify-between gap-2 text-xs text-slate-400 shrink-0">
+          <span className="truncate">Axral Codex 統合世界観エンジンにより同期中</span>
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-colors"
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-colors shrink-0"
           >
             閉じる
           </button>

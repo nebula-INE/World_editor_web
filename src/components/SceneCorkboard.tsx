@@ -72,21 +72,21 @@ export const SceneCorkboard: React.FC<SceneCorkboardProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full bg-neutral-950/60 overflow-hidden select-none">
       {/* Corkboard Top Bar */}
-      <div className="flex items-center justify-between px-6 py-3 border-b border-neutral-800 bg-neutral-900/40">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-neutral-200">
-            <span>{currentChapter?.title || '全シーン'}</span>
-            <span className="text-xs text-neutral-400 font-normal">
-              · {scenes.length}枚のシーンカード
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 py-3 border-b border-neutral-800 bg-neutral-900/40 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 text-sm font-semibold text-neutral-200 min-w-0">
+            <span className="truncate">{currentChapter?.title || '全シーン'}</span>
+            <span className="text-xs text-neutral-400 font-normal whitespace-nowrap">
+              · {scenes.length}枚
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => currentChapter && onAddScene(currentChapter.id)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-md text-xs font-medium transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-md text-xs font-medium transition-colors shadow-sm whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>新しいシーンを追加</span>
@@ -95,8 +95,8 @@ export const SceneCorkboard: React.FC<SceneCorkboardProps> = ({
       </div>
 
       {/* Cards Grid */}
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
           {scenes.map((scene, index) => {
             const isSelected = scene.id === selectedSceneId;
             const povCharacter = (scene as any).pov_character_id || (scene as any).povCharacter || '三人称客観';

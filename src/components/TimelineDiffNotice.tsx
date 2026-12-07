@@ -65,7 +65,7 @@ export const TimelineDiffNotice: React.FC<TimelineDiffNoticeProps> = ({
   if (!isVisible || diffItems.length === 0) return null;
 
   return (
-    <div className="fixed bottom-12 right-6 z-40 max-w-md bg-neutral-900/95 border border-cyan-500/40 rounded-lg p-3.5 shadow-2xl backdrop-blur-md text-xs text-neutral-200 animate-in slide-in-from-bottom-2 duration-200">
+    <div className="fixed bottom-16 md:bottom-12 left-3 right-3 sm:left-auto sm:right-6 z-40 sm:max-w-md bg-neutral-900/95 border border-cyan-500/40 rounded-lg p-3 sm:p-3.5 shadow-2xl backdrop-blur-md text-xs text-neutral-200 animate-in slide-in-from-bottom-2 duration-200">
       <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-neutral-800">
         <div className="flex items-center gap-1.5 font-semibold text-cyan-400">
           <Clock className="w-4 h-4" />

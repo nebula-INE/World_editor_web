@@ -113,12 +113,12 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-150">
       <div className="w-full max-w-xl bg-neutral-900 border-l border-neutral-800 h-full flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-800 bg-neutral-950/70">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-amber-400" />
-            <div>
-              <h2 className="text-base font-semibold text-neutral-100">伏線・プロットフラグ管理</h2>
-              <p className="text-xs text-neutral-400">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/70 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 truncate">伏線・プロットフラグ管理</h2>
+              <p className="text-xs text-neutral-400 truncate">
                 仕込みシーンと回収シーンの時系列連動・未回収警告
               </p>
             </div>
@@ -126,15 +126,15 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors"
+            className="p-2 sm:p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Stats strip */}
-        <div className="px-6 py-3 bg-neutral-950/40 border-b border-neutral-800 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-4 tabular-nums">
+        <div className="px-4 sm:px-6 py-2.5 sm:py-3 bg-neutral-950/40 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 tabular-nums">
             <span className="text-neutral-300">
               総数: <strong className="font-semibold">{stats.total}</strong>
             </span>
@@ -159,7 +159,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
 
         {/* Consistency Findings Warnings (if any) */}
         {findings.length > 0 && (
-          <div className="px-6 py-2.5 bg-rose-950/20 border-b border-rose-900/40 space-y-1.5">
+          <div className="px-4 sm:px-6 py-2.5 bg-rose-950/20 border-b border-rose-900/40 space-y-1.5 shrink-0">
             {findings.map((f, i) => (
               <div key={i} className="flex items-start gap-2 text-xs text-rose-300">
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
@@ -170,14 +170,14 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
         )}
 
         {/* Filters and Add button */}
-        <div className="px-6 py-3 border-b border-neutral-800/80 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 p-1 bg-neutral-950 rounded-lg text-xs">
+        <div className="px-4 sm:px-6 py-2.5 sm:py-3 border-b border-neutral-800/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1 p-1 bg-neutral-950 rounded-lg text-xs overflow-x-auto no-scrollbar max-w-full">
             {(['all', 'open', 'hinted', 'resolved'] as const).map(st => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setFilterStatus(st)}
-                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
                   filterStatus === st
                     ? 'bg-neutral-800 text-white shadow-xs'
                     : 'text-neutral-400 hover:text-neutral-200'
@@ -194,7 +194,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
           <button
             type="button"
             onClick={() => setIsAdding(!isAdding)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-md text-xs font-medium transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-md text-xs font-medium transition-colors whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>伏線を追加</span>
@@ -205,7 +205,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
         {isAdding && (
           <form
             onSubmit={handleAddItem}
-            className="p-4 mx-6 my-3 bg-neutral-950 border border-neutral-800 rounded-lg space-y-3 animate-in slide-in-from-top-2 duration-150"
+            className="p-4 mx-4 sm:mx-6 my-3 bg-neutral-950 border border-neutral-800 rounded-lg space-y-3 shrink-0"
           >
             <div>
               <label className="block text-[11px] font-medium text-neutral-300 mb-1">
@@ -234,7 +234,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
                 <label className="block text-[11px] text-neutral-400 mb-1">仕込みシーン</label>
                 <select
@@ -287,7 +287,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
         )}
 
         {/* List of items */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
           {filteredItems.length === 0 ? (
             <div className="text-center py-12 text-neutral-500 text-xs">
               該当する伏線・フラグはありません。
