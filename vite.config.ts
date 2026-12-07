@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  // Relative asset URLs allow the exact Vite build to run from Electron's file:// entrypoint.
+  base: './',
   plugins: [react(), tailwindcss()],
   server: {
     port: 3000,
