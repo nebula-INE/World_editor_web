@@ -39,6 +39,7 @@ The GitHub Actions workflow named **Build Axral WorldCode Desktop (JavaScript)**
 
 - Open uses the operating system's file picker through the browser file input.
 - Markdown, project JSON, and canonical JSON downloads use Electron's native Save dialog.
+- A fixed `axral://worldcode/` origin keeps browser storage stable across AppImage launches.
 - The renderer has Node integration disabled, context isolation enabled, and sandboxing enabled.
 - External HTTP(S) links are opened in the system browser.
 

@@ -1,8 +1,51 @@
-const { app, BrowserWindow, session, shell } = require('electron');
+const { app, BrowserWindow, session, shell, protocol, net } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 let mainWindow;
+
+const APP_SCHEME = 'axral';
+const APP_HOST = 'worldcode';
+const APP_URL_PREFIX = `${APP_SCHEME}://${APP_HOST}/`;
+
+// A stable standard/secure origin keeps localStorage persistent even when an
+// AppImage is mounted from a different temporary path on each launch.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: APP_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
+
+function registerAppProtocol() {
+  const distDir = path.join(__dirname, '..', 'dist');
+
+  protocol.handle(APP_SCHEME, (request) => {
+    const requestUrl = new URL(request.url);
+    if (requestUrl.host !== APP_HOST) {
+      return new Response('Not found', { status: 404 });
+    }
+
+    const pathname = decodeURIComponent(requestUrl.pathname);
+    const requestedPath = path.resolve(distDir, `.${pathname}`);
+    const relativePath = path.relative(distDir, requestedPath);
+    const isInsideDist = relativePath.length > 0 &&
+      relativePath !== '..' &&
+      !relativePath.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relativePath);
+
+    if (!isInsideDist) {
+      return new Response('Not found', { status: 404 });
+    }
+
+    return net.fetch(pathToFileURL(requestedPath).toString());
+  });
+}
 
 function openExternal(url) {
   try {
@@ -16,8 +59,6 @@ function openExternal(url) {
 }
 
 function createWindow() {
-  const indexFile = path.join(__dirname, '..', 'dist', 'index.html');
-  const appUrl = pathToFileURL(indexFile).href;
 
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -40,7 +81,7 @@ function createWindow() {
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (url === appUrl || url.startsWith(`${appUrl}#`)) return;
+    if (url.startsWith(APP_URL_PREFIX)) return;
     event.preventDefault();
     openExternal(url);
   });
@@ -50,7 +91,7 @@ function createWindow() {
     mainWindow = null;
   });
 
-  void mainWindow.loadFile(indexFile);
+  void mainWindow.loadURL(`${APP_URL_PREFIX}index.html`);
 }
 
 app.setName('Axral WorldCode');
@@ -59,6 +100,8 @@ if (process.platform === 'win32') {
 }
 
 app.whenReady().then(() => {
+  registerAppProtocol();
+
   // Vite's Blob downloads are routed through Electron's native Save dialog.
   session.defaultSession.on('will-download', (_event, item) => {
     const filename = (item.getFilename() || 'download').replace(/[\\/]/g, '_');
