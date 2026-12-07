@@ -405,7 +405,10 @@ export const App: React.FC = () => {
       const next = new Set(prev);
       let changed = false;
       for (const layer of allLayers) {
-        if (!next.has(layer)) {
+        // Preset layers are part of the selectable palette, not mandatory visible layers.
+        // Preserve a project's saved visibility choices while automatically revealing
+        // newly introduced custom/entity layers.
+        if (!LAYER_HIERARCHY.includes(layer) && !next.has(layer)) {
           next.add(layer);
           changed = true;
         }
