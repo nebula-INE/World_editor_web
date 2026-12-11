@@ -31,6 +31,34 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Install Chromium and virtual display for cross-platform UI tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          npx playwright install --with-deps chromium
+
+      - name: Build shared Web/Desktop renderer
+        if: runner.os == 'Linux'
+        run: npm run build
+
+      - name: Verify Web to Desktop to Web project interoperability
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          mkdir -p "$temp_dir/web" "$temp_dir/desktop"
+
+          AXRAL_CROSSLOAD_OUTPUT_DIR="$temp_dir/web" npm run test:project-ui
+          xvfb-run -a env \
+            AXRAL_CROSSLOAD_INPUT="$temp_dir/web/web-roundtrip.axral.json" \
+            AXRAL_CROSSLOAD_OUTPUT_DIR="$temp_dir/desktop" \
+            npm run test:desktop-ui
+          AXRAL_CROSSLOAD_INPUT="$temp_dir/desktop/desktop-roundtrip.axral.json" \
+            npm run test:project-ui
+
       - name: Build Vite UI and package Electron desktop app
         run: npm run build:desktop
 
