@@ -22,15 +22,7 @@ const tempDir = await mkdtemp(path.join(tmpdir(), "axral-electron-project-"));
 const outputDir = process.env.AXRAL_CROSSLOAD_OUTPUT_DIR || tempDir;
 await mkdir(outputDir, { recursive: true });
 const outputPath = path.join(outputDir, "desktop-roundtrip.axral.json");
-const electronApp = await electron.launch({
-  executablePath: electronPath,
-  args: [root, "--no-sandbox", "--disable-gpu"],
-  env: {
-    ...process.env,
-    ELECTRON_DISABLE_SANDBOX: "1",
-    AXRAL_TEST_DOWNLOAD_PATH: outputPath,
-  },
-});
+let electronApp;
 
 async function waitForFile(filePath) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -45,6 +37,16 @@ async function waitForFile(filePath) {
 }
 
 try {
+  electronApp = await electron.launch({
+    executablePath: electronPath,
+    args: [root, "--no-sandbox", "--disable-gpu"],
+    env: {
+      ...process.env,
+      ELECTRON_DISABLE_SANDBOX: "1",
+      AXRAL_TEST_DOWNLOAD_PATH: outputPath,
+      AXRAL_TEST_USER_DATA_DIR: path.join(tempDir, "user-data"),
+    },
+  });
   const page = await electronApp.firstWindow();
   await page.waitForSelector("textarea");
   await page.locator('input[type="file"]').setInputFiles(inputPath);
@@ -73,6 +75,6 @@ try {
 
   console.log("Electron Desktop project open/save round-trip passed.");
 } finally {
-  await electronApp.close();
+  if (electronApp) await electronApp.close();
   await rm(tempDir, { recursive: true, force: true });
 }
