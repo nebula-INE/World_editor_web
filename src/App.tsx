@@ -115,6 +115,9 @@ export const App: React.FC = () => {
   const [impactMapDiagId, setImpactMapDiagId] = useState<string | null>(null);
   const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
   const [mobileActivePane, setMobileActivePane] = useState<'editor' | 'graph' | 'candidates' | 'tools'>('editor');
+  const [quickStartDismissed, setQuickStartDismissed] = useState(
+    () => localStorage.getItem('axral_worldcode_quick_start_dismissed') === 'true'
+  );
 
   const [activeStory, setActiveStory] = useState<AxralStoryV1 | null>(() => {
     try {
@@ -1020,13 +1023,66 @@ export const App: React.FC = () => {
         onOpenBranchModal={() => setIsBranchModalOpen(true)}
       />
 
-      {/* Main Split Area (Desktop: 3-Column, Mobile: Tab-Switched Single Pane) */}
+      {!quickStartDismissed && (
+        <section
+          data-testid="quick-start-guide"
+          aria-label="はじめての方へ"
+          className="shrink-0 border-b border-[#2D3748] bg-[#17202D] px-3 py-2.5"
+        >
+          <div className="mx-auto flex max-w-screen-2xl flex-col gap-2.5 lg:flex-row lg:items-center">
+            <div className="flex min-w-0 items-center gap-2">
+              <Sparkles className="h-4 w-4 shrink-0 text-indigo-300" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">はじめての方へ</p>
+                <p className="text-[11px] text-slate-300">本文 → グラフ → 候補確認、の順で始められます。</p>
+              </div>
+            </div>
+            <ol className="grid flex-1 grid-cols-1 gap-1.5 sm:grid-cols-3">
+              <li className="flex min-w-0 items-start gap-2 rounded-md border border-[#334155] bg-[#1D2938] px-2.5 py-2">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-[10px] font-bold text-indigo-200">1</span>
+                <span className="min-w-0 text-[11px] leading-relaxed text-slate-200">
+                  <strong className="block text-white">本文を書く</strong>
+                  人物や場所を <code className="text-emerald-200">[名前:Character]</code> の形で登録。
+                </span>
+              </li>
+              <li className="flex min-w-0 items-start gap-2 rounded-md border border-[#334155] bg-[#1D2938] px-2.5 py-2">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cyan-500/20 text-[10px] font-bold text-cyan-200">2</span>
+                <span className="min-w-0 text-[11px] leading-relaxed text-slate-200">
+                  <strong className="block text-white">グラフで確認</strong>
+                  中央に関係が反映されます。ノードはドラッグで配置できます。
+                </span>
+              </li>
+              <li className="flex min-w-0 items-start gap-2 rounded-md border border-[#334155] bg-[#1D2938] px-2.5 py-2">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[10px] font-bold text-amber-200">3</span>
+                <span className="min-w-0 text-[11px] leading-relaxed text-slate-200">
+                  <strong className="block text-white">候補を判断</strong>
+                  右の関係候補は未確定です。内容を確認してから採用します。
+                </span>
+              </li>
+            </ol>
+            <button
+              type="button"
+              data-testid="dismiss-quick-start"
+              aria-label="初回利用ガイドを閉じる"
+              onClick={() => {
+                localStorage.setItem('axral_worldcode_quick_start_dismissed', 'true');
+                setQuickStartDismissed(true);
+              }}
+              className="min-h-[36px] shrink-0 self-end rounded-md border border-[#46566B] px-3 py-1.5 text-[11px] text-slate-200 transition-colors hover:bg-[#26364A] lg:self-center"
+            >
+              閉じる
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Main Split Area (Desktop: 3-Column, Mobile/Tablet: Tab-Switched Single Pane) */}
       <main className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* Left: Codex Syntax Editor */}
         <div
           className={`${
             mobileActivePane === 'editor' ? 'flex w-full' : 'hidden'
-          } md:flex md:w-[30%] md:min-w-[280px] md:max-w-[460px] h-full flex-shrink-0 flex-col min-w-0`}
+          } lg:flex lg:w-[30%] lg:min-w-[280px] lg:max-w-[460px] h-full flex-shrink-0 flex-col min-w-0`}
         >
           <EditorPanel
             text={editorText}
@@ -1040,7 +1096,7 @@ export const App: React.FC = () => {
         <div
           className={`${
             mobileActivePane === 'graph' ? 'flex w-full' : 'hidden'
-          } md:flex flex-1 h-full min-w-0 md:min-w-[320px] relative flex-col`}
+          } lg:flex flex-1 h-full min-w-0 lg:min-w-[320px] relative flex-col`}
         >
           <GraphView
             key={documentSessionId}
@@ -1062,7 +1118,7 @@ export const App: React.FC = () => {
         <div
           className={`${
             mobileActivePane === 'candidates' ? 'flex w-full' : 'hidden'
-          } md:flex md:w-[28%] md:min-w-[260px] md:max-w-[420px] h-full flex-shrink-0 flex-col min-w-0`}
+          } lg:flex lg:w-[28%] lg:min-w-[260px] lg:max-w-[420px] h-full flex-shrink-0 flex-col min-w-0`}
         >
           <CandidatePanel
             candidates={indexResult.candidates}
@@ -1073,7 +1129,7 @@ export const App: React.FC = () => {
 
         {/* Mobile Tools Tab (Layers / Timeline / 4-Domain Linter full-height) */}
         {mobileActivePane === 'tools' && (
-          <div className="md:hidden flex w-full h-full flex-col min-w-0 min-h-0">
+          <div className="lg:hidden flex w-full h-full flex-col min-w-0 min-h-0">
             <BottomPanel
               mobileFullHeight
               timelineMode={timelineMode}
@@ -1111,7 +1167,7 @@ export const App: React.FC = () => {
       </main>
 
       {/* Desktop Bottom Panel: Layers, Timeline Lens & Linter */}
-      <div className="hidden md:block shrink-0">
+      <div className="hidden lg:block shrink-0">
         <BottomPanel
           timelineMode={timelineMode}
           onToggleTimelineMode={setTimelineMode}
@@ -1145,7 +1201,7 @@ export const App: React.FC = () => {
       {/* Mobile Bottom Navigation Bar (< md) */}
       <nav
         aria-label="ワークスペース切替"
-        className="md:hidden h-14 bg-[#15181E] border-t border-[#2A2E38] grid grid-cols-4 shrink-0 z-30 select-none"
+        className="lg:hidden h-14 bg-[#15181E] border-t border-[#2A2E38] grid grid-cols-4 shrink-0 z-30 select-none"
       >
         <button
           type="button"

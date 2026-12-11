@@ -595,6 +595,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
           <button
             id="btn-zoom-in"
+            aria-label="拡大"
             onClick={() => setTransform(prev => ({ ...prev, scale: Math.min(prev.scale * 1.2, 3.5) }))}
             className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
             title="Zoom In (Ctrl + Wheel Up)"
@@ -603,6 +604,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </button>
           <button
             id="btn-zoom-out"
+            aria-label="縮小"
             onClick={() => setTransform(prev => ({ ...prev, scale: Math.max(prev.scale / 1.2, 0.15) }))}
             className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
             title="Zoom Out (Ctrl + Wheel Down)"
@@ -611,6 +613,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </button>
           <button
             id="btn-fit-view"
+            aria-label="グラフ全体を表示"
             onClick={fitToView}
             className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
             title="全体表示 (Fit into view)"
@@ -619,6 +622,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </button>
           <button
             id="btn-center-camera"
+            aria-label="カメラを中央に戻す"
             onClick={centerCamera}
             className="p-1.5 sm:p-1 hover:bg-[#2A2F3B] hover:text-white rounded transition-colors"
             title="カメラを中心(0,0)にリセット"

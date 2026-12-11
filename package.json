@@ -12,7 +12,8 @@
     "test:project-ui": "node scripts/test-project-ui-roundtrip.mjs",
     "test:architecture-hardening": "node scripts/test-architecture-hardening.mjs",
     "desktop": "npm run build && electron .",
-    "build:desktop": "npm run build && electron-builder --publish never"
+    "build:desktop": "npm run build && electron-builder --publish never",
+    "test:desktop-ui": "node scripts/test-desktop-project-ui-roundtrip.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.16.0",

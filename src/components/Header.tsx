@@ -110,9 +110,9 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   return (
-    <header className="relative h-12 bg-[#181B20] border-b border-[#2B2E36] px-2.5 md:px-4 flex items-center justify-between gap-2 select-none z-30 shrink-0">
+    <header className="relative h-12 bg-[#181B20] border-b border-[#2B2E36] px-2.5 lg:px-4 flex items-center justify-between gap-2 select-none z-30 shrink-0">
       {/* Left: Branding & Desktop Menus */}
-      <div className="flex items-center space-x-2 md:space-x-4 min-w-0">
+      <div className="flex items-center space-x-2 lg:space-x-4 min-w-0">
         <div className="flex items-center space-x-2 min-w-0">
           <div className="flex items-baseline space-x-2 min-w-0">
             <span className="font-semibold text-sm tracking-wide text-white truncate whitespace-nowrap">
@@ -125,7 +125,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Desktop Menu Bar */}
-        <div className="hidden md:flex items-center space-x-1">
+        <div className="hidden lg:flex items-center space-x-1">
           {/* File Menu */}
           <div className="relative" ref={fileMenuRef}>
             <button
@@ -257,28 +257,28 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Center/Right Controls */}
-      <div className="flex items-center space-x-1.5 md:space-x-2 shrink-0">
+      <div className="flex items-center space-x-1.5 lg:space-x-2 shrink-0">
         {/* Undo / Redo Controls (compact on mobile, accessible) */}
         <div className="flex items-center bg-[#1d2027] border border-[#323642] rounded p-0.5 space-x-0.5">
           <button
             id="btn-global-undo"
             onClick={onUndo}
             disabled={!canUndo}
-            className="min-h-[34px] min-w-[34px] md:min-h-0 md:min-w-0 p-1.5 md:p-1 rounded text-gray-300 hover:text-white hover:bg-[#282c37] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center justify-center gap-1 text-[11px]"
+            className="min-h-[34px] min-w-[34px] lg:min-h-0 lg:min-w-0 p-1.5 lg:p-1 rounded text-gray-300 hover:text-white hover:bg-[#282c37] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center justify-center gap-1 text-[11px]"
             title="元に戻す (Ctrl+Z / Cmd+Z)"
           >
             <Undo2 className="w-3.5 h-3.5" />
-            {undoCount > 0 && <span className="hidden md:inline text-[10px] text-gray-400 font-mono tabular-nums pr-0.5">{undoCount}</span>}
+            {undoCount > 0 && <span className="hidden lg:inline text-[10px] text-gray-400 font-mono tabular-nums pr-0.5">{undoCount}</span>}
           </button>
           <button
             id="btn-global-redo"
             onClick={onRedo}
             disabled={!canRedo}
-            className="min-h-[34px] min-w-[34px] md:min-h-0 md:min-w-0 p-1.5 md:p-1 rounded text-gray-300 hover:text-white hover:bg-[#282c37] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center justify-center gap-1 text-[11px]"
+            className="min-h-[34px] min-w-[34px] lg:min-h-0 lg:min-w-0 p-1.5 lg:p-1 rounded text-gray-300 hover:text-white hover:bg-[#282c37] disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center justify-center gap-1 text-[11px]"
             title="やり直す (Ctrl+Y / Cmd+Shift+Z)"
           >
             <Redo2 className="w-3.5 h-3.5" />
-            {redoCount > 0 && <span className="hidden md:inline text-[10px] text-gray-400 font-mono tabular-nums pr-0.5">{redoCount}</span>}
+            {redoCount > 0 && <span className="hidden lg:inline text-[10px] text-gray-400 font-mono tabular-nums pr-0.5">{redoCount}</span>}
           </button>
         </div>
 
@@ -287,7 +287,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             id="btn-semantic-search"
             onClick={onOpenSemanticSearch}
-            className="hidden md:flex items-center space-x-1.5 px-2.5 py-1 text-xs text-neutral-300 hover:text-white bg-[#1f232d] hover:bg-[#292f3d] border border-[#343b4b] rounded shadow-xs transition-colors whitespace-nowrap"
+            className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 text-xs text-neutral-300 hover:text-white bg-[#1f232d] hover:bg-[#292f3d] border border-[#343b4b] rounded shadow-xs transition-colors whitespace-nowrap"
             title="人物・シーン・伏線の横断セマンティック類似検索 (Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5 text-cyan-400" />
@@ -313,7 +313,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             id="menu-open-relationship-graph"
             onClick={onOpenRelationshipGraph}
-            className="hidden md:flex items-center space-x-1.5 px-3 py-1 text-xs font-semibold text-cyan-200 hover:text-white bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-700/70 rounded shadow-sm transition-colors whitespace-nowrap"
+            className="hidden lg:flex items-center space-x-1.5 px-3 py-1 text-xs font-semibold text-cyan-200 hover:text-white bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-700/70 rounded shadow-sm transition-colors whitespace-nowrap"
             title="時間軸と連動する人物・勢力ダイナミック相関図を表示"
           >
             <span>相関図 (Network Web)</span>
@@ -324,18 +324,18 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           id="menu-open-story-authoring"
           onClick={onOpenStoryAuthoring}
-          className="min-h-[36px] md:min-h-0 flex items-center space-x-1.5 px-2.5 md:px-3 py-1 text-xs font-semibold text-indigo-200 hover:text-white bg-indigo-950/70 hover:bg-indigo-900 border border-indigo-700/70 rounded shadow-sm transition-colors whitespace-nowrap"
+          className="min-h-[36px] lg:min-h-0 flex items-center space-x-1.5 px-2.5 lg:px-3 py-1 text-xs font-semibold text-indigo-200 hover:text-white bg-indigo-950/70 hover:bg-indigo-900 border border-indigo-700/70 rounded shadow-sm transition-colors whitespace-nowrap"
         >
           <BookOpen className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-          <span className="md:hidden">台本</span>
-          <span className="hidden md:inline">台本・シナリオ執筆</span>
+          <span className="lg:hidden">台本</span>
+          <span className="hidden lg:inline">台本・シナリオ執筆</span>
         </button>
 
         {/* Desktop Reset Sample */}
         <button
           id="btn-reset-sample"
           onClick={onResetSample}
-          className="hidden md:flex px-2.5 py-1 text-xs text-gray-400 hover:text-gray-200 hover:bg-[#252830] rounded items-center space-x-1 transition-colors whitespace-nowrap"
+          className="hidden lg:flex px-2.5 py-1 text-xs text-gray-400 hover:text-gray-200 hover:bg-[#252830] rounded items-center space-x-1 transition-colors whitespace-nowrap"
           title="サンプルテキストに戻す"
         >
           <RotateCcw className="w-3 h-3" />
@@ -349,7 +349,7 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={() => setMobileMenuOpen(prev => !prev)}
           aria-expanded={mobileMenuOpen}
           aria-label="メニューを開く"
-          className="md:hidden relative min-h-[38px] min-w-[38px] flex items-center justify-center rounded border border-[#323642] bg-[#1d2027] text-gray-200 hover:bg-[#282c37] transition-colors"
+          className="lg:hidden relative min-h-[38px] min-w-[38px] flex items-center justify-center rounded border border-[#323642] bg-[#1d2027] text-gray-200 hover:bg-[#282c37] transition-colors"
         >
           {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           {conflictCount > 0 && !mobileMenuOpen && (
@@ -362,7 +362,7 @@ export const Header: React.FC<HeaderProps> = ({
       {mobileMenuOpen && (
         <div
           data-testid="mobile-header-drawer"
-          className="md:hidden fixed inset-x-0 top-12 bottom-0 z-50 bg-black/70 backdrop-blur-xs flex flex-col"
+          className="lg:hidden fixed inset-x-0 top-12 bottom-0 z-50 bg-black/70 backdrop-blur-xs flex flex-col"
           onClick={() => setMobileMenuOpen(false)}
         >
           <div

@@ -8,6 +8,11 @@ const APP_SCHEME = 'axral';
 const APP_HOST = 'worldcode';
 const APP_URL_PREFIX = `${APP_SCHEME}://${APP_HOST}/`;
 
+// Keep automated desktop UI tests isolated from a developer's normal app profile.
+if (process.env.AXRAL_TEST_USER_DATA_DIR) {
+  app.setPath('userData', path.resolve(process.env.AXRAL_TEST_USER_DATA_DIR));
+}
+
 // A stable standard/secure origin keeps localStorage persistent even when an
 // AppImage is mounted from a different temporary path on each launch.
 protocol.registerSchemesAsPrivileged([
@@ -105,6 +110,12 @@ app.whenReady().then(() => {
   // Vite's Blob downloads are routed through Electron's native Save dialog.
   session.defaultSession.on('will-download', (_event, item) => {
     const filename = (item.getFilename() || 'download').replace(/[\\/]/g, '_');
+    const testDownloadPath = process.env.AXRAL_TEST_DOWNLOAD_PATH;
+    if (testDownloadPath) {
+      item.setSavePath(path.resolve(testDownloadPath));
+      return;
+    }
+
     item.setSaveDialogOptions({
       title: 'ファイルを保存',
       buttonLabel: '保存',
