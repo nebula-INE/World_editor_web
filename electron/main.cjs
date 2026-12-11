@@ -105,6 +105,12 @@ app.whenReady().then(() => {
   // Vite's Blob downloads are routed through Electron's native Save dialog.
   session.defaultSession.on('will-download', (_event, item) => {
     const filename = (item.getFilename() || 'download').replace(/[\\/]/g, '_');
+    const testDownloadPath = process.env.AXRAL_TEST_DOWNLOAD_PATH;
+    if (testDownloadPath) {
+      item.setSavePath(path.resolve(testDownloadPath));
+      return;
+    }
+
     item.setSaveDialogOptions({
       title: 'ファイルを保存',
       buttonLabel: '保存',
