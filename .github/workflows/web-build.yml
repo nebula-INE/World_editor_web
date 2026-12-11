@@ -26,5 +26,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Test project UI round-trip
         run: npm run test:project-ui
+      - name: Test incremental parser checkpoints and token cache
+        run: npm run test:architecture-hardening
       - name: Build browser app
         run: npm run build
