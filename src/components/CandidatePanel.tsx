@@ -29,12 +29,12 @@ export const CandidatePanel: React.FC<CandidatePanelProps> = ({
   const sortedCandidates = [...candidates].sort((a, b) => b.confidence - a.confidence);
 
   return (
-    <div className="h-full flex flex-col bg-[#16181D] md:border-l border-[#2B2E36] overflow-hidden min-w-0">
+    <div data-testid="candidate-review-panel" aria-label="関係候補の確認" className="h-full flex flex-col bg-[#16181D] md:border-l border-[#2B2E36] overflow-hidden min-w-0">
       {/* Header */}
       <div className="h-9 px-3 bg-[#1A1D23] border-b border-[#2B2E36] flex items-center justify-between gap-2 text-xs text-gray-300 shrink-0">
         <div className="flex items-center space-x-2 min-w-0">
           <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span className="font-medium text-gray-200 truncate">Candidate Suggestions</span>
+          <span className="font-medium text-gray-200 truncate">関係候補</span><span className="hidden sm:inline text-[10px] text-gray-500">未確定の提案</span>
           <span className="text-[11px] text-gray-500 font-mono hidden sm:inline whitespace-nowrap">
             (§4.3.1 Inline Indexer)
           </span>
@@ -110,18 +110,20 @@ export const CandidatePanel: React.FC<CandidatePanelProps> = ({
                 <div className="flex items-center justify-end space-x-2 pt-1">
                   <button
                     onClick={() => onIgnore(candidate.id)}
+                    title="この候補を見送り、本文の記述は変更しません。"
                     className="min-h-[38px] md:min-h-0 px-3 py-1.5 md:py-1 text-xs text-gray-400 hover:text-gray-200 bg-[#2C303A] hover:bg-[#373C48] rounded transition-colors flex items-center space-x-1"
                   >
                     <X className="w-3 h-3" />
-                    <span>Ignore</span>
+                    <span>見送る</span>
                   </button>
 
                   <button
                     onClick={() => onAccept(candidate.id)}
+                    title="内容を確認したうえで、この関係を採用します。"
                     className="min-h-[38px] md:min-h-0 px-3.5 md:px-3 py-1.5 md:py-1 text-xs text-white bg-emerald-600 hover:bg-emerald-500 rounded font-medium transition-colors flex items-center space-x-1 shadow-sm"
                   >
                     <Check className="w-3 h-3" />
-                    <span>Accept</span>
+                    <span>採用</span>
                   </button>
                 </div>
               </div>
