@@ -121,6 +121,7 @@ try {
     assert.equal(cold.stats.isIncremental, false);
     assert.equal(cold.stats.reusedLines, 0);
     assert.deepEqual(normalizeResult(cold.result), normalizeResult(parseCodexSyntax(doc1)));
+    assert.equal(cold.result.model.findByRefKey("Alice->Bob#0")?.status, "rumor", "baseline PATCH should be applied");
 
     const same = inc.parse(doc1);
     assert.equal(same.stats.isIncremental, true);
@@ -137,6 +138,7 @@ try {
     assert.ok((tailEdit.stats.checkpointReusedLines || 0) >= 64, 'expected prefix checkpoint reuse');
     assert.ok((tailEdit.stats.rebuiltLines || Infinity) < tailEdit.stats.totalLines, 'expected partial rebuild');
     assert.deepEqual(normalizeResult(tailEdit.result), normalizeResult(parseCodexSyntax(doc2)));
+    assert.equal(tailEdit.result.model.findByRefKey("Alice->Bob#0")?.status, "hypothetical", "edited PATCH should be applied after checkpoint restoration");
 
     // Insert at the top: line numbers shift, while content-keyed tokens are still reusable.
     const topInserted = ['# Inserted header line', '[Eve:Character:Ki-ken]', ...tailEditedLines];
