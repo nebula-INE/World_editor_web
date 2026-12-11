@@ -43,6 +43,40 @@ try {
   await page.goto(`http://127.0.0.1:${port}`);
   const editor = page.locator("textarea").first();
   await editor.waitFor();
+
+  // A first-time creator receives a short, dismissible explanation of the core workflow.
+  const quickStart = page.locator('[data-testid="quick-start-guide"]');
+  await quickStart.waitFor({ state: "visible" });
+  assert.match(await quickStart.innerText(), /本文を書く/);
+  assert.match(await quickStart.innerText(), /グラフで確認/);
+  assert.match(await quickStart.innerText(), /候補を判断/);
+
+  // Tablets use the single-pane navigation so the three minimum-width panels never compete.
+  await page.setViewportSize({ width: 820, height: 900 });
+  assert.equal(await page.locator('[data-testid="mobile-nav-editor"]').isVisible(), true);
+  await page.locator('[data-testid="mobile-nav-graph"]').click();
+  assert.equal(await page.locator("#graph-canvas-svg").isVisible(), true);
+  await page.locator('[data-testid="mobile-nav-candidates"]').click();
+  assert.equal(await page.locator('[data-testid="candidate-review-panel"]').isVisible(), true);
+  await page.locator('[data-testid="mobile-nav-editor"]').click();
+
+  // Check a narrow phone viewport and then resize back to a full desktop workspace.
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator('[data-testid="mobile-nav-editor"]').isVisible(), true);
+  const narrowOverflow = await page.evaluate(() => Math.max(
+    document.documentElement.scrollWidth,
+    document.body.scrollWidth
+  ) - window.innerWidth);
+  assert.ok(narrowOverflow <= 1, `narrow layout must not overflow horizontally (overflow: ${narrowOverflow}px)`);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator('[data-testid="dismiss-quick-start"]').click();
+  await quickStart.waitFor({ state: "detached" });
+  await page.reload();
+  await editor.waitFor();
+  assert.equal(await quickStart.isVisible(), false, "dismissed first-run guidance must stay dismissed");
+
+
   let invalidProjectAlertSeen = false;
   page.on("dialog", async (dialog) => {
     if (dialog.type() === "confirm") {
