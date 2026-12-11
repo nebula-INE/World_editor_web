@@ -68,4 +68,102 @@ import assert from 'node:assert/strict';
   console.log('✓ MiniHistory stack transitions verified');
 }
 
+// Test 4: Real IncrementalParser vs parseCodexSyntax parity and skip metrics
+{
+  const { execFileSync } = await import('node:child_process');
+  const { createRequire } = await import('node:module');
+  const { rmSync, writeFileSync } = await import('node:fs');
+  const outDir = '.tmp-incremental-parser-test';
+  try {
+    execFileSync('npx', [
+      'tsc',
+      'src/core/models.ts',
+      'src/core/parser.ts',
+      'src/core/incremental-parser.ts',
+      '--target', 'ES2020',
+      '--module', 'commonjs',
+      '--lib', 'ES2020,DOM',
+      '--skipLibCheck',
+      '--outDir', outDir,
+    ], { stdio: 'inherit' });
+    writeFileSync(outDir + '/package.json', JSON.stringify({ type: 'commonjs' }));
+    const require = createRequire(import.meta.url);
+    const { parseCodexSyntax } = require('../' + outDir + '/parser.js');
+    const { IncrementalParser } = require('../' + outDir + '/incremental-parser.js');
+
+    const lines = [
+      '# Large World Setting',
+      '[Alice:Character:Su-ken]',
+      '[Bob:Character:Kan-ken]',
+      '[Order:Organization:An-ken]',
+      '@alias Alice : アリス, 蒼の魔女',
+      '@secret 禁呪の鍵 : 禁呪, 鍵',
+      '@know Alice : 禁呪の鍵',
+    ];
+    for (let i = 0; i < 60; i++) {
+      lines.push(`[Npc${i}:Character:Su-ken]`);
+      lines.push(`Npc${i} -> Order : 所属 [t:0..10]`);
+    }
+    lines.push('Alice -> Bob : 信頼 [secret:秘密の契約]');
+    lines.push('BobはかつてAliceを尊敬していた。');
+    lines.push('PATCH Alice->Bob#0:');
+    lines.push('status = "rumor" # was: "confirmed"');
+    lines.push('');
+
+    const doc1 = lines.join('\n');
+    const inc = new IncrementalParser();
+
+    const normalizeResult = (r) => ({
+      model: JSON.parse(r.model.toJson()),
+      issues: r.issues,
+      natural_lines: r.natural_lines,
+      patch_conflicts: r.patch_conflicts,
+      secrets: r.secrets,
+      initial_knowledge: r.initial_knowledge,
+    });
+
+    // 1. Cold parse must NOT falsely report incremental
+    const cold = inc.parse(doc1);
+    assert.equal(cold.stats.isIncremental, false);
+    assert.equal(cold.stats.reusedLines, 0);
+    assert.deepEqual(normalizeResult(cold.result), normalizeResult(parseCodexSyntax(doc1)));
+
+    // 2. Identical text short-circuit
+    const same = inc.parse(doc1);
+    assert.equal(same.stats.isIncremental, true);
+    assert.equal(same.stats.reusedLines, same.stats.totalLines);
+    assert.equal(same.stats.rebuiltLines, 0);
+
+    // 3. Edit near end: must restore prefix checkpoint & reuse tail tokens
+    const tailEditedLines = [...lines];
+    tailEditedLines[tailEditedLines.length - 3] = 'status = "hypothetical" # was: "confirmed"';
+    tailEditedLines.push('Eve -> Alice : 敵対 [rumor]');
+    const doc2 = tailEditedLines.join('\n');
+    const tailEdit = inc.parse(doc2);
+    assert.equal(tailEdit.stats.isIncremental, true);
+    assert.ok((tailEdit.stats.checkpointReusedLines || 0) >= 64, 'expected prefix checkpoint reuse');
+    assert.ok((tailEdit.stats.rebuiltLines || Infinity) < tailEdit.stats.totalLines, 'expected partial rebuild');
+    assert.deepEqual(normalizeResult(tailEdit.result), normalizeResult(parseCodexSyntax(doc2)));
+
+    // 4. Insert near top: shifts line numbers everywhere below, must hit token cache and match line numbers
+    const topInserted = ['# Inserted header line', '[Eve:Character:Ki-ken]', ...tailEditedLines];
+    const doc3 = topInserted.join('\n');
+    const topEdit = inc.parse(doc3);
+    assert.equal(topEdit.stats.isIncremental, true);
+    assert.ok((topEdit.stats.tokenCacheHits || 0) >= 100, 'expected token cache hits on shifted lines');
+    assert.deepEqual(normalizeResult(topEdit.result), normalizeResult(parseCodexSyntax(doc3)));
+
+    // 5. Reset clears incremental state
+    inc.reset();
+    const afterReset = inc.parse(doc3);
+    assert.equal(afterReset.stats.isIncremental, false);
+    assert.equal(afterReset.stats.reusedLines, 0);
+    assert.deepEqual(normalizeResult(afterReset.result), normalizeResult(parseCodexSyntax(doc3)));
+
+    console.log('✓ True IncrementalParser parity, checkpoints, and token-cache reuse verified');
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+}
+
 console.log('All architecture hardening tests passed successfully.');

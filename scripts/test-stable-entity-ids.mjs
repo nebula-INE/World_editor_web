@@ -188,6 +188,71 @@ try {
     assert.throws(() => parseProject({ ...project, events: [event] }));
   }
 
+  // Extended optional v1 fields: timeline.branches, timeline.active_branch_id, custom_layers
+  const { DEFAULT_TIMELINE_BRANCHES } = require("../" + outputDir + "/timeline-branching.js");
+  const defaultOmitted = createProject({
+    text: goldenRestored.text,
+    events: goldenRestored.events,
+    graph_positions: goldenRestored.graph_positions,
+    timeline: {
+      ...goldenRestored.timeline,
+      branches: DEFAULT_TIMELINE_BRANCHES,
+      active_branch_id: "branch_main",
+    },
+    ignored_candidates: goldenRestored.ignored_candidates,
+    custom_layers: [],
+  });
+  assert.deepEqual(defaultOmitted, golden, "default branches and empty custom_layers must be omitted for v1 parity");
+
+  const customBranches = [
+    ...DEFAULT_TIMELINE_BRANCHES,
+    {
+      id: "branch_custom_if",
+      name: "IF: 協調ルート",
+      forkTimestamp: 5,
+      parentBranchId: "branch_main",
+      color: "#10b981",
+      description: "主人公が和解を選んだ世界線",
+      isMain: false,
+    },
+  ];
+  const extendedBuilt = createProject({
+    text: project.text,
+    events: project.events,
+    graph_positions: project.graph_positions,
+    timeline: {
+      ...project.timeline,
+      branches: customBranches,
+      active_branch_id: "branch_custom_if",
+    },
+    ignored_candidates: project.ignored_candidates,
+    custom_layers: ["表社会", "夢界", "表社会"],
+  });
+  const extendedParsed = parseProject(JSON.parse(JSON.stringify(extendedBuilt)));
+  assert.deepEqual(extendedParsed.timeline.branches, customBranches);
+  assert.equal(extendedParsed.timeline.active_branch_id, "branch_custom_if");
+  assert.deepEqual(extendedParsed.custom_layers, ["表社会", "夢界"]);
+
+  assert.throws(() => parseProject({
+    ...extendedBuilt,
+    timeline: { ...extendedBuilt.timeline, branches: [] },
+  }));
+  assert.throws(() => parseProject({
+    ...extendedBuilt,
+    timeline: {
+      ...extendedBuilt.timeline,
+      branches: [customBranches[0], { ...customBranches[1], id: customBranches[0].id }],
+    },
+  }));
+  assert.throws(() => parseProject({
+    ...extendedBuilt,
+    timeline: { ...extendedBuilt.timeline, active_branch_id: "" },
+  }));
+  assert.throws(() => parseProject({
+    ...extendedBuilt,
+    custom_layers: ["表社会", 123],
+  }));
+
   console.log("Stable IDs and shared Axral project v1 fixture passed.");
 } finally {
   rmSync(outputDir, { recursive: true, force: true });

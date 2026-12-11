@@ -158,97 +158,270 @@ export function extractRelationType(line: string): string | null {
   return null;
 }
 
-export function parseCodexSyntax(text: string): ParseResult {
-  const model = new WorldModel();
-  const issues: ParseIssue[] = [];
-  const natural_lines: NaturalLine[] = [];
-  const secrets: SecretDeclaration[] = [];
-  const initial_knowledge: KnowledgeAssignment[] = [];
+export interface ParsedRelationQualifiers {
+  relType: string;
+  status?: string;
+  perspective?: string;
+  secretKey?: string;
+  validFrom?: string;
+  validTo?: string;
+}
 
-  const pending_patches: Record<string, Record<string, [string, string | null]>> = {};
-  const pending_patch_lines: Record<string, number> = {};
+export type NormalLineToken =
+  | { kind: 'empty' }
+  | { kind: 'comment' }
+  | { kind: 'patch_heading'; refKey: string }
+  | { kind: 'attr_directive'; entityName: string; key: string; val: string }
+  | { kind: 'loc_directive'; entityName: string; locName: string }
+  | { kind: 'alias_directive'; entityName: string; aliases: string[] }
+  | { kind: 'secret_directive'; key: string; keywords: string[] }
+  | { kind: 'know_directive'; entityName: string; secretKeys: string[] }
+  | { kind: 'entity_decl'; name: string; declaredType: string; layer: string | null }
+  | {
+      kind: 'explicit_relation';
+      sourceName: string;
+      sourceType: string;
+      targetName: string;
+      targetType: string;
+      parsedRel: ParsedRelationQualifiers;
+    }
+  | {
+      kind: 'shorthand_relation';
+      sourceName: string;
+      targetName: string;
+      parsedRel: ParsedRelationQualifiers;
+    }
+  | { kind: 'natural'; text: string };
 
-  let in_patch_block = false;
-  let current_patch_ref: string | null = null;
+export interface PatchFieldToken {
+  key: string;
+  val: string;
+  was: string | null;
+}
 
-  const rawLines = text.split('\n');
+export interface CachedLineTokens {
+  normal: NormalLineToken;
+  patchField: PatchFieldToken | null;
+}
 
-  for (let idx = 0; idx < rawLines.length; idx++) {
-    const lineno = idx + 1;
-    const line = rawLines[idx].trim();
+export interface ParserExecutionState {
+  model: WorldModel;
+  issues: ParseIssue[];
+  natural_lines: NaturalLine[];
+  secrets: SecretDeclaration[];
+  initial_knowledge: KnowledgeAssignment[];
+  pending_patches: Record<string, Record<string, [string, string | null]>>;
+  pending_patch_lines: Record<string, number>;
+  in_patch_block: boolean;
+  current_patch_ref: string | null;
+}
 
-    if (in_patch_block && current_patch_ref) {
-      if (line) {
-        const fm = _PATCH_FIELD_RE.exec(line);
-        if (fm) {
-          const key = fm[1];
-          const val = fm[2];
-          const was = fm[3] ?? null;
-          if (!pending_patches[current_patch_ref]) {
-            pending_patches[current_patch_ref] = {};
-          }
-          pending_patches[current_patch_ref][key] = [val, was];
-          continue;
-        }
+export function createInitialParserState(): ParserExecutionState {
+  return {
+    model: new WorldModel(),
+    issues: [],
+    natural_lines: [],
+    secrets: [],
+    initial_knowledge: [],
+    pending_patches: {},
+    pending_patch_lines: {},
+    in_patch_block: false,
+    current_patch_ref: null,
+  };
+}
+
+export function parseRawLineTokens(rawLine: string): CachedLineTokens {
+  const line = rawLine.trim();
+  if (!line) {
+    return { normal: { kind: 'empty' }, patchField: null };
+  }
+
+  let patchField: PatchFieldToken | null = null;
+  const fm = _PATCH_FIELD_RE.exec(line);
+  if (fm) {
+    patchField = {
+      key: fm[1],
+      val: fm[2],
+      was: fm[3] ?? null,
+    };
+  }
+
+  if (line.startsWith("#") || line.startsWith("```")) {
+    return { normal: { kind: 'comment' }, patchField };
+  }
+
+  const pm = _PATCH_HEADING_RE.exec(line);
+  if (pm) {
+    return { normal: { kind: 'patch_heading', refKey: pm[1].trim() }, patchField };
+  }
+
+  const attrM = _ATTR_DIRECTIVE_RE.exec(line);
+  if (attrM) {
+    return {
+      normal: {
+        kind: 'attr_directive',
+        entityName: attrM[1].trim(),
+        key: attrM[2].trim(),
+        val: attrM[3].trim().replace(/^"(.*)"$/, '$1'),
+      },
+      patchField,
+    };
+  }
+
+  const locM = _LOC_DIRECTIVE_RE.exec(line);
+  if (locM) {
+    return {
+      normal: {
+        kind: 'loc_directive',
+        entityName: locM[1].trim(),
+        locName: locM[2].trim(),
+      },
+      patchField,
+    };
+  }
+
+  const aliasM = _ALIAS_DIRECTIVE_RE.exec(line);
+  if (aliasM) {
+    return {
+      normal: {
+        kind: 'alias_directive',
+        entityName: aliasM[1].trim(),
+        aliases: aliasM[2].split(/[,、]/).map(s => s.trim()).filter(Boolean),
+      },
+      patchField,
+    };
+  }
+
+  const secM = _SECRET_DIRECTIVE_RE.exec(line);
+  if (secM) {
+    const key = secM[1].trim();
+    const rawKeywords = secM[2].split(/[,、/／]/).map(s => s.trim()).filter(Boolean);
+    return {
+      normal: {
+        kind: 'secret_directive',
+        key,
+        keywords: rawKeywords.length > 0 ? rawKeywords : [key],
+      },
+      patchField,
+    };
+  }
+
+  const knowM = _KNOW_DIRECTIVE_RE.exec(line);
+  if (knowM) {
+    return {
+      normal: {
+        kind: 'know_directive',
+        entityName: knowM[1].trim(),
+        secretKeys: knowM[2].split(/[,、]/).map(s => s.trim()).filter(Boolean),
+      },
+      patchField,
+    };
+  }
+
+  const edm = _ENTITY_DECL_RE.exec(line);
+  if (edm) {
+    return {
+      normal: {
+        kind: 'entity_decl',
+        name: edm[1].trim(),
+        declaredType: edm[2].trim(),
+        layer: (edm[3] || "").trim() || null,
+      },
+      patchField,
+    };
+  }
+
+  const erm = _EXPLICIT_RELATION_RE.exec(line);
+  if (erm) {
+    return {
+      normal: {
+        kind: 'explicit_relation',
+        sourceName: erm[1].trim(),
+        sourceType: erm[2].trim(),
+        targetName: erm[3].trim(),
+        targetType: erm[4].trim(),
+        parsedRel: parseRelationTypeAndQualifiers(erm[5] || ""),
+      },
+      patchField,
+    };
+  }
+
+  const srm = _SHORTHAND_RELATION_RE.exec(line);
+  if (srm) {
+    return {
+      normal: {
+        kind: 'shorthand_relation',
+        sourceName: srm[1].trim(),
+        targetName: srm[2].trim(),
+        parsedRel: parseRelationTypeAndQualifiers(srm[3]),
+      },
+      patchField,
+    };
+  }
+
+  return { normal: { kind: 'natural', text: line }, patchField };
+}
+
+export function applyLineTokensToState(
+  state: ParserExecutionState,
+  tokens: CachedLineTokens,
+  rawLine: string,
+  lineno: number
+): void {
+  const line = rawLine.trim();
+
+  if (state.in_patch_block && state.current_patch_ref) {
+    if (line && tokens.patchField) {
+      if (!state.pending_patches[state.current_patch_ref]) {
+        state.pending_patches[state.current_patch_ref] = {};
       }
-      in_patch_block = false;
-      current_patch_ref = null;
+      state.pending_patches[state.current_patch_ref][tokens.patchField.key] = [
+        tokens.patchField.val,
+        tokens.patchField.was,
+      ];
+      return;
     }
+    state.in_patch_block = false;
+    state.current_patch_ref = null;
+  }
 
-    if (!line) {
-      continue;
-    }
+  const normal = tokens.normal;
+  if (normal.kind === 'empty' || normal.kind === 'comment') {
+    return;
+  }
 
-    if (line.startsWith("#") || line.startsWith("```")) {
-      continue;
-    }
+  if (normal.kind === 'patch_heading') {
+    state.in_patch_block = true;
+    state.current_patch_ref = normal.refKey;
+    state.pending_patch_lines[state.current_patch_ref] = lineno;
+    return;
+  }
 
-    const pm = _PATCH_HEADING_RE.exec(line);
-    if (pm) {
-      in_patch_block = true;
-      current_patch_ref = pm[1].trim();
-      pending_patch_lines[current_patch_ref] = lineno;
-      continue;
-    }
+  const ref: SourceRef = { line: lineno, text: line };
+  const { model, issues, natural_lines, secrets, initial_knowledge } = state;
 
-    const ref: SourceRef = { line: lineno, text: line };
-
-    // Directive: @attr Name.key = value
-    const attrM = _ATTR_DIRECTIVE_RE.exec(line);
-    if (attrM) {
-      const entityName = attrM[1].trim();
-      const key = attrM[2].trim();
-      const val = attrM[3].trim().replace(/^"(.*)"$/, '$1');
-      const ent = model.resolve(entityName) || model.getOrCreateEntity(entityName, null, ref);
-      if (key === 'alias' || key === 'aliases') {
-        val.split(/[,、]/).map(s => s.trim()).filter(Boolean).forEach(al => model.addAlias(ent.id, al));
-      } else if (key === 'existence') {
-        ent.existence = val;
-      } else if (key === 'layer' && isValidLayer(val)) {
-        ent.layer = val;
+  switch (normal.kind) {
+    case 'attr_directive': {
+      const ent = model.resolve(normal.entityName) || model.getOrCreateEntity(normal.entityName, null, ref);
+      if (normal.key === 'alias' || normal.key === 'aliases') {
+        normal.val.split(/[,、]/).map(s => s.trim()).filter(Boolean).forEach(al => model.addAlias(ent.id, al));
+      } else if (normal.key === 'existence') {
+        ent.existence = normal.val;
+      } else if (normal.key === 'layer' && isValidLayer(normal.val)) {
+        ent.layer = normal.val;
       } else {
-        ent.attributes[key] = val;
+        ent.attributes[normal.key] = normal.val;
       }
-      continue;
+      return;
     }
-
-    // Directive: @loc Name @ Location
-    const locM = _LOC_DIRECTIVE_RE.exec(line);
-    if (locM) {
-      const entityName = locM[1].trim();
-      const locName = locM[2].trim();
-      const ent = model.resolve(entityName) || model.getOrCreateEntity(entityName, null, ref);
-      ent.attributes.location = locName;
-      continue;
+    case 'loc_directive': {
+      const ent = model.resolve(normal.entityName) || model.getOrCreateEntity(normal.entityName, null, ref);
+      ent.attributes.location = normal.locName;
+      return;
     }
-
-    // Directive: @alias Name : a1, a2
-    const aliasM = _ALIAS_DIRECTIVE_RE.exec(line);
-    if (aliasM) {
-      const entityName = aliasM[1].trim();
-      const aliases = aliasM[2].split(/[,、]/).map(s => s.trim()).filter(Boolean);
-      const ent = model.resolve(entityName) || model.getOrCreateEntity(entityName, null, ref);
-      for (const al of aliases) {
+    case 'alias_directive': {
+      const ent = model.resolve(normal.entityName) || model.getOrCreateEntity(normal.entityName, null, ref);
+      for (const al of normal.aliases) {
         const collision = model.resolve(al);
         if (collision && collision.id !== ent.id) {
           issues.push({
@@ -259,69 +432,51 @@ export function parseCodexSyntax(text: string): ParseResult {
           model.addAlias(ent.id, al);
         }
       }
-      continue;
+      return;
     }
-
-    // Directive: @secret Key : keywords...
-    const secM = _SECRET_DIRECTIVE_RE.exec(line);
-    if (secM) {
-      const key = secM[1].trim();
-      const rawKeywords = secM[2].split(/[,、/／]/).map(s => s.trim()).filter(Boolean);
+    case 'secret_directive': {
       secrets.push({
-        id: key,
-        title: key,
-        keywords: rawKeywords.length > 0 ? rawKeywords : [key],
+        id: normal.key,
+        title: normal.key,
+        keywords: normal.keywords,
         line: lineno,
       });
-      continue;
+      return;
     }
-
-    // Directive: @know Entity : SecretKey1, SecretKey2
-    const knowM = _KNOW_DIRECTIVE_RE.exec(line);
-    if (knowM) {
-      const entityName = knowM[1].trim();
-      const secretKeys = knowM[2].split(/[,、]/).map(s => s.trim()).filter(Boolean);
-      for (const sk of secretKeys) {
-        initial_knowledge.push({ entityName, secretId: sk, line: lineno });
+    case 'know_directive': {
+      for (const sk of normal.secretKeys) {
+        initial_knowledge.push({ entityName: normal.entityName, secretId: sk, line: lineno });
       }
-      continue;
+      return;
     }
-
-    const edm = _ENTITY_DECL_RE.exec(line);
-    if (edm) {
-      const name = edm[1].trim();
-      const declared_type = edm[2].trim();
-      const layer = (edm[3] || "").trim() || null;
-
-      const existing = model.resolve(name);
-      if (existing !== null && existing.type !== "Unknown" && existing.type !== declared_type) {
+    case 'entity_decl': {
+      const existing = model.resolve(normal.name);
+      if (existing !== null && existing.type !== "Unknown" && existing.type !== normal.declaredType) {
         issues.push({
           line: lineno,
-          message: `Duplicate Entity宣言: 「${name}」は既に型 '${existing.type}' として宣言されています (この行の型 '${declared_type}' は無視されました)`,
+          message: `Duplicate Entity宣言: 「${normal.name}」は既に型 '${existing.type}' として宣言されています (この行の型 '${normal.declaredType}' は無視されました)`,
         });
       }
 
-      const entity = model.getOrCreateEntity(name, declared_type, ref);
-      if (layer) {
-        if (isValidLayer(layer)) {
+      const entity = model.getOrCreateEntity(normal.name, normal.declaredType, ref);
+      if (normal.layer) {
+        if (isValidLayer(normal.layer)) {
           if (!entity.layer) {
-            entity.layer = layer;
+            entity.layer = normal.layer;
           }
         } else {
           issues.push({
             line: lineno,
-            message: `未知のLayer '${layer}' (有効値: ${LAYER_HIERARCHY.join(', ')})`,
+            message: `未知のLayer '${normal.layer}' (有効値: ${LAYER_HIERARCHY.join(', ')})`,
           });
         }
       }
-      continue;
+      return;
     }
-
-    const erm = _EXPLICIT_RELATION_RE.exec(line);
-    if (erm) {
-      const source = model.getOrCreateEntity(erm[1].trim(), erm[2].trim(), ref);
-      const target = model.getOrCreateEntity(erm[3].trim(), erm[4].trim(), ref);
-      const parsedRel = parseRelationTypeAndQualifiers(erm[5] || "");
+    case 'explicit_relation': {
+      const source = model.getOrCreateEntity(normal.sourceName, normal.sourceType, ref);
+      const target = model.getOrCreateEntity(normal.targetName, normal.targetType, ref);
+      const parsedRel = normal.parsedRel;
       const rel = model.addRelation(source.id, target.id, parsedRel.relType, ref);
       if (parsedRel.status) rel.status = parsedRel.status;
       if (parsedRel.perspective) rel.perspective = parsedRel.perspective;
@@ -339,14 +494,12 @@ export function parseCodexSyntax(text: string): ParseResult {
           relType: parsedRel.relType,
         });
       }
-      continue;
+      return;
     }
-
-    const srm = _SHORTHAND_RELATION_RE.exec(line);
-    if (srm) {
-      const source = model.getOrCreateEntity(srm[1].trim(), null, ref);
-      const target = model.getOrCreateEntity(srm[2].trim(), null, ref);
-      const parsedRel = parseRelationTypeAndQualifiers(srm[3]);
+    case 'shorthand_relation': {
+      const source = model.getOrCreateEntity(normal.sourceName, null, ref);
+      const target = model.getOrCreateEntity(normal.targetName, null, ref);
+      const parsedRel = normal.parsedRel;
       const rel = model.addRelation(source.id, target.id, parsedRel.relType, ref);
       if (parsedRel.status) rel.status = parsedRel.status;
       if (parsedRel.perspective) rel.perspective = parsedRel.perspective;
@@ -364,25 +517,43 @@ export function parseCodexSyntax(text: string): ParseResult {
           relType: parsedRel.relType,
         });
       }
-      continue;
+      return;
     }
+    case 'natural': {
+      natural_lines.push({ line: lineno, text: normal.text });
+      return;
+    }
+  }
+}
 
-    natural_lines.push({ line: lineno, text: line });
+export function parseCodexSyntax(text: string): ParseResult {
+  const state = createInitialParserState();
+  const rawLines = text.split('\n');
+
+  for (let idx = 0; idx < rawLines.length; idx++) {
+    const rawLine = rawLines[idx];
+    const tokens = parseRawLineTokens(rawLine);
+    applyLineTokensToState(state, tokens, rawLine, idx + 1);
   }
 
-  const patch_conflicts = applyPatches(model, pending_patches, pending_patch_lines, issues);
+  const patch_conflicts = applyPatches(
+    state.model,
+    state.pending_patches,
+    state.pending_patch_lines,
+    state.issues
+  );
 
   return {
-    model,
-    issues,
-    natural_lines,
+    model: state.model,
+    issues: state.issues,
+    natural_lines: state.natural_lines,
     patch_conflicts,
-    secrets,
-    initial_knowledge,
+    secrets: state.secrets,
+    initial_knowledge: state.initial_knowledge,
   };
 }
 
-function applyPatches(
+export function applyPatches(
   model: WorldModel,
   pending_patches: Record<string, Record<string, [string, string | null]>>,
   pending_patch_lines: Record<string, number>,

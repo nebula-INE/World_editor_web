@@ -4,8 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "tsc && vite build",
+    "lint": "tsc --noEmit",
     "preview": "vite preview",
     "test:project-contract": "node scripts/test-stable-entity-ids.mjs && node scripts/test-story-contract.mjs && node scripts/test-story-file.mjs && node scripts/test-story-editing.mjs",
     "test:project-ui": "node scripts/test-project-ui-roundtrip.mjs",

@@ -278,6 +278,27 @@ export class WorldModel {
   }
 
   clone(): WorldModel {
-    return WorldModel.fromJson(this.toJson());
+    const copy = new WorldModel();
+    for (const [id, ent] of Object.entries(this.entities)) {
+      copy.entities[id] = {
+        ...ent,
+        aliases: [...ent.aliases],
+        attributes: { ...ent.attributes },
+        source_refs: ent.source_refs.map((ref) => ({ ...ref })),
+        metadata: { ...ent.metadata },
+      };
+    }
+    for (const [id, rel] of Object.entries(this.relations)) {
+      copy.relations[id] = {
+        ...rel,
+        source_refs: rel.source_refs.map((ref) => ({ ...ref })),
+        metadata: { ...rel.metadata },
+      };
+    }
+    copy._name_index = new Map(this._name_index);
+    copy._alias_index = new Map(this._alias_index);
+    copy._pair_occurrence = new Map(this._pair_occurrence);
+    copy._ref_key_index = new Map(this._ref_key_index);
+    return copy;
   }
 }

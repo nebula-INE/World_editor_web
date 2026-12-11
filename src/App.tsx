@@ -25,7 +25,7 @@ import {
 } from './core/timeline-branching';
 import { createProject, parseProject } from './core/project';
 import { WorldState, WorldStateEngine } from './core/world_state';
-import { parseCodexSyntax, ParseResult, PatchConflict, extractRelationType } from './core/parser';
+import { ParseResult, PatchConflict, extractRelationType } from './core/parser';
 import { indexNaturalLines, IndexResult, Candidate } from './core/indexer';
 import { lint, LintIssue } from './core/linter';
 import {
@@ -157,7 +157,7 @@ export const App: React.FC = () => {
     return branches.find(b => b.id === activeBranchId) || branches[0] || DEFAULT_TIMELINE_BRANCHES[0];
   }, [branches, activeBranchId]);
 
-  // Persist branches on change
+  // Persist branches and custom layers on change
   useEffect(() => {
     localStorage.setItem('axral_timeline_branches', JSON.stringify(branches));
   }, [branches]);
@@ -165,6 +165,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('axral_active_branch_id', activeBranchId);
   }, [activeBranchId]);
+
+  useEffect(() => {
+    localStorage.setItem('axral_custom_layers', JSON.stringify(customLayers));
+  }, [customLayers]);
 
   // Active events filtered by branch hierarchy
   const activeBranchEvents = useMemo(() => {
@@ -181,6 +185,7 @@ export const App: React.FC = () => {
 
   // Incremental Parser instance
   const incrementalParser = useRef<IncrementalParser>(new IncrementalParser());
+  const prevAllLayersRef = useRef<Set<string> | null>(null);
   const [parseStats, setParseStats] = useState<IncrementalParseStats>({
     durationMs: 0,
     totalLines: 0,
@@ -401,14 +406,18 @@ export const App: React.FC = () => {
 
   // Keep visibleLayers in sync when new layers are introduced
   useEffect(() => {
+    const prevSet = prevAllLayersRef.current;
+    prevAllLayersRef.current = new Set(allLayers);
+    const newlyIntroduced = prevSet
+      ? allLayers.filter(layer => !prevSet.has(layer) && !LAYER_HIERARCHY.includes(layer))
+      : allLayers.filter(layer => !LAYER_HIERARCHY.includes(layer));
+    if (newlyIntroduced.length === 0) return;
+
     setVisibleLayers(prev => {
       const next = new Set(prev);
       let changed = false;
-      for (const layer of allLayers) {
-        // Preset layers are part of the selectable palette, not mandatory visible layers.
-        // Preserve a project's saved visibility choices while automatically revealing
-        // newly introduced custom/entity layers.
-        if (!LAYER_HIERARCHY.includes(layer) && !next.has(layer)) {
+      for (const layer of newlyIntroduced) {
+        if (!next.has(layer)) {
           next.add(layer);
           changed = true;
         }
@@ -805,8 +814,11 @@ export const App: React.FC = () => {
 
   // A text file is a new document, not an edit to the previous document's Timeline session.
   const resetDocumentSession = (nextText: string) => {
-    const parsed = parseCodexSyntax(nextText);
+    incrementalParser.current.reset();
+    const { result: parsed, stats } = incrementalParser.current.parse(nextText);
+    const defaultBranches = DEFAULT_TIMELINE_BRANCHES.map((branch) => ({ ...branch }));
     setParseResult(parsed);
+    setParseStats(stats);
     setEngine(new WorldStateEngine(parsed.model, buildEntityKnowledgeSeed(parsed)));
     setIndexResult({ candidates: [], ambiguities: [] });
     setLintIssues([]);
@@ -824,6 +836,12 @@ export const App: React.FC = () => {
     setTimelineMode(false);
     setCurrentTimestamp(0);
     setVisibleLayers(new Set(LAYER_HIERARCHY));
+    setBranches(defaultBranches);
+    setActiveBranchId('branch_main');
+    setCustomLayers([]);
+    localStorage.setItem('axral_timeline_branches', JSON.stringify(defaultBranches));
+    localStorage.setItem('axral_active_branch_id', 'branch_main');
+    localStorage.setItem('axral_custom_layers', '[]');
     setHighlightedLine(null);
     setIsAddEventOpen(false);
     setIsConflictModalOpen(false);
@@ -849,7 +867,21 @@ export const App: React.FC = () => {
       if (file.name.toLowerCase().endsWith('.axral.json')) {
         try {
           const project = parseProject(JSON.parse(content));
+          const nextBranches = project.timeline.branches
+            ? project.timeline.branches.map((branch) => ({ ...branch }))
+            : DEFAULT_TIMELINE_BRANCHES.map((branch) => ({ ...branch }));
+          const candidateBranchId = project.timeline.active_branch_id || 'branch_main';
+          const nextActiveBranchId = nextBranches.some((branch) => branch.id === candidateBranchId)
+            ? candidateBranchId
+            : (nextBranches.find((branch) => branch.isMain)?.id ?? nextBranches[0].id);
+          const nextCustomLayers = project.custom_layers ? [...project.custom_layers] : [];
+
           resetDocumentSession(project.text);
+          const loadedModel = incrementalParser.current.parse(project.text).result.model;
+          prevAllLayersRef.current = new Set([
+            ...extractAllLayers(loadedModel.entities, nextCustomLayers),
+            ...project.timeline.visible_layers,
+          ]);
           setEditorText(project.text);
           setEvents(project.events);
           setGraphPositions(project.graph_positions);
@@ -857,6 +889,12 @@ export const App: React.FC = () => {
           setTimelineMode(project.timeline.mode);
           setCurrentTimestamp(project.timeline.timestamp);
           setVisibleLayers(new Set(project.timeline.visible_layers));
+          setBranches(nextBranches);
+          setActiveBranchId(nextActiveBranchId);
+          setCustomLayers(nextCustomLayers);
+          localStorage.setItem('axral_timeline_branches', JSON.stringify(nextBranches));
+          localStorage.setItem('axral_active_branch_id', nextActiveBranchId);
+          localStorage.setItem('axral_custom_layers', JSON.stringify(nextCustomLayers));
         } catch (error) {
           window.alert(`プロジェクトを読み込めませんでした: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -889,8 +927,11 @@ export const App: React.FC = () => {
         mode: timelineMode,
         timestamp: currentTimestamp,
         visible_layers: [...visibleLayers],
+        branches,
+        active_branch_id: activeBranchId,
       },
       ignored_candidates: [...ignoredCandidateIds].map((signature) => JSON.parse(signature)),
+      custom_layers: customLayers,
     });
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
