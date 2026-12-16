@@ -1845,3 +1845,262 @@ This section applies to both `World_editor_web` and `World_editor (Desktop)`. It
 
 Finish validation of the existing persistence changes first. Then add/execute the two-direction cross-platform file checks and record any field-level mismatch. Do not start the authoring-model persistence work or change the `.axral.json` v1 schema until this gate is satisfied.
 
+
+
+# 31. Interactive Content Authoring & Runtime Expansion
+
+## 31.1 Product Positioning
+
+インタラクティブコンテンツ制作は独立した新製品にはせず、既存の **Axral WorldCode / WORLD Editor の Story Authoring を拡張する機能**として実装する。
+
+製品の完成形は、次の制作フローを一つのプロジェクト内でつなぐことである。
+
+**世界観・設定を作る → キャラクターとシーンを構成する → 選択肢・条件・分岐を設計する → 作品を再生・検証する → Web等へ出力する**
+
+Story Authoringにはすでに Work / Chapter / Scene / Block、世界設定への参照、複数の作品形式、独立した .axral-story.json が存在する。また、Section 29 Phase Eでは Choices / Conditions / Flags / Routes / Endings が計画されている。本節はそれらを実際に再生できる作品制作機能へ発展させるための追加ロードマップであり、既存機能を重複実装するものではない。
+
+## 31.2 Existing Features and Boundaries
+
+次の役割を明確に分離する。
+
+- **World Graph Canvas:** キャラクター、場所、組織、関係など、作品世界の構造を可視化する。
+- **Scenario Graph:** シーン、選択肢、条件、遷移、エンディングなど、作品の進行構造を可視化する。World Graph Canvasを流用して意味を混在させない。
+- **Story Authoring:** 章・シーン・台詞・地の文など、実際の作品本文を編集する正本とする。
+- **Preview / Player:** 編集中の作品をプレイヤー視点で実行し、分岐と演出を確認する。
+- **Worldbuilding Linter:** 既存の世界設定とシナリオの参照・時系列・人物知識などの整合性を検査する。
+
+新規実装は既存の Story Authoring / Canonical Data Model と共通のScene ID・Entity IDを使う。Scenario Graph専用のデータをStory本文やWorld Graphのデータに重複保存しない。
+
+## 31.3 Interactive Work Types
+
+最初の対象を **Visual Novel / Branching Story / Interactive Dialogue** とする。後から、TRPGシナリオ、選択式教材、分岐型ナラティブ、音声ドラマへ共通モデルを拡張する。
+
+初期対象外とするもの:
+
+- 3Dゲームエンジンやリアルタイム3Dワールド制作
+- 汎用動画編集・ベクター描画・音声波形編集
+- 独自ゲームエンジンや独自スクリプト言語の大規模開発
+- AIによる全編自動生成を前提にした制作フロー
+
+これらは既存Axral製品または外部ツールの担当領域とし、WorldCodeでは素材参照・作品構成・再生統合に集中する。
+
+## 31.4 Canonical Interactive Model
+
+Interactive Workは既存のWork / Chapter / Scene / Blockを基礎に、以下の情報を追加する。
+
+- **Entry Scene:** 再生開始位置。作品内で一意に指定する。
+- **Scenario Node:** SceneまたはEndingに対応するノード。Graph上の位置は表示用メタデータとして保持する。
+- **Choice:** 表示ラベル、遷移先Scene、表示条件、選択時のEffectsを持つ。
+- **Flag / Variable:** 分岐に利用する作品内変数。型、初期値、スコープを定義する。
+- **Condition:** ChoiceやSceneの到達条件。型付きの式ツリーとして保持する。
+- **Effect:** Choice選択・Scene開始終了時にFlagを更新する決定論的操作。
+- **Ending:** 到達可能な終端状態。タイトル、本文、ルート識別子を必要に応じて持つ。
+- **Presentation Cue:** 背景、立ち絵、表情、BGM、効果音、音声、画面遷移などの演出指示。
+- **Asset Reference:** 画像・音声・動画等を作品内の相対パスまたは安定IDで参照する。ファイル本体をJSONへ埋め込まない。
+
+Choiceは既存Sceneへ参照で接続する。Scene本文は一か所だけを正本とし、Scenario Graph側へコピーしない。ノードの座標や折りたたみ状態などのUI情報と、作品の意味・進行に関する情報を分けて保存する。
+
+### 31.4.1 Safe Condition and Effect Evaluation
+
+- 条件はJSON等で表現する型付きASTとし、任意JavaScriptや文字列コードを実行しない。
+- 初期演算子は eq / neq / gt / gte / lt / lte / contains / all / any / not を基本とする。
+- Effectは set / increment / append など、許可された操作だけを実行する。
+- 未定義Flag、型不一致、無効な遷移先は実行時に黙って無視せず、編集画面と検証結果に明示する。
+- 同じ初期状態と同じ選択履歴に対して、同じ結果になる決定論的Runtimeとする。
+- 将来World Stateを条件に利用する場合も、World Graphの確定情報を直接変更しない読み取り専用参照に限定する。
+
+## 31.5 Scenario Graph Editor
+
+Story Authoringに専用のScenario Graphビューを追加する。
+
+必要機能:
+
+1. Scene / Entry / Choice / Endingノードの配置、接続、複製、削除。
+2. Choiceラベルと遷移先の編集。
+3. 条件付きChoiceの表示・編集。
+4. Choice実行時のFlag更新設定。
+5. 未接続ノード、未定義参照、到達不能Scene、Endingへ到達しないルートの視覚的表示。
+6. GraphからScene Editorへ移動し、本文の編集結果を即時反映。
+7. 大規模シナリオ向けのズーム、検索、選択範囲、ノード折りたたみ。
+
+Graphは文章編集の代わりではなく、作品全体の進行を理解する補助ビューとする。本文を編集しやすいOutline / Scene Editorを常に残す。
+
+## 31.6 Dialogue and Presentation Studio
+
+Scene内のBlockを拡張し、会話・視覚・音響の演出を記述できるようにする。
+
+初期対応:
+
+- Dialogue: 話者ID、本文、話者名表示、立ち絵参照、表情参照、音声参照。
+- Narration / Prose: 地の文、ナレーション、表示スタイル。
+- Visual Cue: 背景・立ち絵の表示、位置、レイヤー、表示切替。
+- Audio Cue: BGM開始・停止・切替、効果音、音声再生。
+- Transition / Wait: 画面切替、簡易フェード、待機等の基本演出。
+- Direction / Note: 制作メモ、演出指示。プレイヤーに出すかどうかを明示する。
+
+高度な画像編集や音声編集機能は内蔵しない。素材を作る作業はAxral InkVector、VO-SE、VO-SE-cut-studio等で行い、WorldCodeはそれらの成果物を安定したAsset Referenceで取り込む。
+
+### 31.6.1 Asset Management
+
+- 作品内の assets/ 等に素材を整理できる構成を用意する。
+- 相対パスまたは安定Asset IDで参照し、絶対パスや端末固有パスを作品データの正本にしない。
+- 素材の欠落、対応外形式、重複参照を検出する。
+- 外部アプリで素材を差し替えても、参照IDを維持できる設計を優先する。
+- 初期段階ではローカルファイルを正本とし、サーバーやAxral独自クラウドを必須にしない。
+
+## 31.7 Preview Player and Debugger
+
+編集画面内に、プレイヤーと同じRuntimeを使うPreviewを実装する。
+
+必要機能:
+
+- Entry Sceneからの再生、選択肢の表示と選択、条件不成立Choiceの非表示または無効表示。
+- Flag / Variableの更新とScene遷移。
+- Endingへの到達とルート再生。
+- 再生停止、最初から再生、前回の選択地点への復帰。
+- Debug Viewで現在Scene、選択履歴、Flag値、遷移理由を確認。
+- 任意Sceneからのテスト開始と、Flag初期値の一時変更。
+- 編集データの保存状態とPreview状態を分離し、Preview実行が作品データを破壊しない。
+
+RuntimeはWebとElectron Desktopで共有し、プラットフォームごとに異なる条件評価や遷移結果を持たせない。
+
+## 31.8 Scenario Validation
+
+既存Linterの結果と区別しつつ、Scenario Graph / Runtime向けの決定論的検査を追加する。
+
+- Entry Sceneが未設定、または存在しない。
+- 遷移先Scene・Endingが存在しない。
+- Entryから到達できないScene / Endingがある。
+- Endingへ到達できないルート、選択不能なChoiceがある。
+- 条件式が常に偽、または変数の型・参照が不正。
+- 未定義Flag、未初期化値、無効なEffectがある。
+- ループが存在し、脱出条件・終了方法がない。
+- どの条件でも選択肢が残らず進行不能になるSceneがある。
+- 素材参照が欠落している。
+- 本文内のCharacter / Place参照がWorld Canonical Modelに存在しない、または整合性上の警告がある。
+
+検査結果はError / Warning / Suggestionに分類する。ループ自体は物語上正当な場合があるため、存在だけでエラーにせず、無限進行不能・脱出不能などの具体的問題を検査する。
+
+## 31.9 Versioned Story Format and Compatibility
+
+既存 .axral.json v1 と .axral-story.json v1 の互換性を壊さない。
+
+- .axral.json v1のWorld Project Codec、保存・読込・出力処理は本機能のために変更しない。
+- .axral-story.json v1は引き続き読み込める状態を維持する。
+- Interactive ModelはStory Formatの新しいSchema Versionで追加する。v1データを暗黙に上書きせず、明示的な移行・バックアップ・検証を経てv2として保存する。
+- v1で未対応のフィールドや未知の将来フィールドを読み込み時・保存時に黙って削除しない。
+- Schema Migrationは純粋関数として実装し、同じ入力に同じ出力を返す。
+- v1 / v2のfixture、migration、serialize → parse → serializeの往復テストを用意する。
+- Web / Electron Desktopは同じCodec・Runtime・Validationを共有する。
+
+現行 World_editor_web はReact / TypeScriptアプリをWebとElectron Desktopで共有する構成である。新規のインタラクティブ制作機能はこの共通実装を正本とする。旧PySide6参照コードへ別実装を追加して二重管理しない。
+
+## 31.10 Export and Distribution
+
+最初の配布先は、サーバーなしでも動く静的Web作品とする。
+
+- **Web Player Bundle:** HTML / CSS / JavaScript / Story Data / Assetsをまとめた静的出力。
+- **Offline Bundle:** 必要素材を含むZIP等の自己完結パッケージ。ネット接続なしで再生できる。
+- **Project Package:** 編集可能なStoryデータと素材を含む、再編集用パッケージ。
+- **Preview:** 編集中に使うRuntimeを出力作品でも共有し、Previewと公開結果の挙動差を防ぐ。
+
+出力にはRuntimeとSchemaのバージョン、Asset Manifest、Entry Scene、必要素材一覧を含める。外部通信やAxralサーバーを前提にせず、ローカルまたは一般的な静的ホスティングで配布できる形にする。
+
+## 31.11 Axral Product Integration
+
+連携はファイル形式・Asset Reference・明示的なImport/Exportを中心に始める。
+
+- **Axral InkVector:** 背景、立ち絵、UI素材、アイコン等をSVG / PNG等で取り込む。
+- **VO-SE vocal:** キャラクター音声を音声Assetとして参照し、話者IDと音声ファイルの対応を維持する。
+- **VO-SE-cut-studio:** カットシーンや動画素材を参照し、必要に応じて動画・音声ファイルをScene内で再生する。
+- **World Graph:** Character / Location / EventのCanonical IDを参照し、設定の二重登録を避ける。
+
+最初から各アプリへの常時接続・独自プラグイン基盤・同期サーバーは要求しない。共通Asset Manifestと安定IDの契約を先に定義する。
+
+## 31.12 Phased Implementation Order
+
+### Phase I0 — Contract and Schema
+
+- 現行Story Authoring / .axral-story.json v1の挙動とテストを棚卸しする。
+- v2のInteractive Model、Choice / Flag / Condition / Effect / Asset Referenceを定義する。
+- v1 → v2の明示Migration、既存ファイルのバックアップ、未知フィールド保持を設計する。
+- 既存World Project v1に変更がないことをfixtureで固定する。
+
+**Acceptance:** v1の読み込み・保存互換を維持し、v2のCodecとMigrationがWeb / Desktop共通テストを通る。
+
+### Phase I1 — Scenario Graph Authoring
+
+- Scenario Graphの表示・編集を追加する。
+- SceneとChoiceを安定IDで接続する。
+- EntryとEndingを設定する。
+- GraphとOutline / Scene Editorの双方向ナビゲーションを実装する。
+
+**Acceptance:** 分岐を含むStory FixtureをGraphで編集し、保存・再読込してすべての接続・順序・座標が保持される。
+
+### Phase I2 — Deterministic Runtime and Preview
+
+- 条件評価・Flag更新・Scene遷移の共通Runtimeを実装する。
+- Preview Playerと再生状態の分離を実装する。
+- 再生Debug Viewを追加する。
+
+**Acceptance:** 同一FixtureをWeb / Electron Desktopで再生し、選択可能Choice、Flag、遷移履歴、Endingが一致する。
+
+### Phase I3 — Dialogue and Presentation
+
+- Dialogueの話者・立ち絵・表情・音声参照を追加する。
+- Visual Cue / Audio Cue / Transitionを追加する。
+- Asset管理、欠落参照検査を追加する。
+
+**Acceptance:** 日本語台詞、複数キャラクター、背景・立ち絵・音声を含む作品が両環境で同じ順序・状態で再生できる。
+
+### Phase I4 — Validation and Export
+
+- 到達可能性、進行不能、Ending、条件、Flag、素材参照の検査を追加する。
+- 静的Web Player BundleとOffline Bundleを出力する。
+- 出力された作品をネットワーク接続なしで再生するテストを追加する。
+
+**Acceptance:** 編集データと出力作品で分岐結果が一致し、素材を含むBundle単体で動作する。
+
+### Phase I5 — Axral Asset Workflow
+
+- InkVector / VO-SE / Cut Studio向けImport・Export契約を追加する。
+- Asset Manifestと安定IDの往復を検証する。
+- 外部素材の更新・欠落・移動に対する回復導線を整える。
+
+**Acceptance:** 3製品の成果物をWorldCode作品へ取り込み、参照が再起動・別端末への移動後も保持される。
+
+## 31.13 Test and Release Gates
+
+- Story v1 / v2 golden fixtures、Migration fixtures、未知フィールド保持テスト。
+- Scenario Graphの安定ID、分岐接続、到達可能性、ループ検査の単体テスト。
+- Condition / Effect Runtimeの決定論的テストと不正入力テスト。
+- PreviewとExport Playerの同一入力・同一選択履歴での結果比較。
+- Web → Electron Desktop → Webの作品ファイル往復テスト。
+- 日本語・絵文字・空フィールド・大きなAsset Manifest・欠落素材のテスト。
+- 静的出力をネットワーク遮断状態で開くOffline再生テスト。
+- 既存 .axral.json v1、Graph、Timeline、Candidate Review、既存Story v1の回帰テスト。
+
+すべての実装フェーズで、既存のWorld Project保存・読込・出力と現在のStory Authoringを回帰テストする。CIの成功だけで実機Web / Desktop再生やオフライン配布を完了扱いにしない。
+
+## 31.14 First Implementation Slice and Non-Goals
+
+最初の実装は **Phase I0のSchema / Codec / Migration / Test Fixtures** に限定する。最初からPlayer、演出UI、Asset管理を同時に作らない。
+
+第1実装スライスの対象:
+
+1. 現行Story v1契約の固定と回帰テスト。
+2. Interactive Story v2の最小Schema。
+3. Entry Scene、Scene Node、Choice、Flag、Condition、EffectのCodec。
+4. v1からv2への明示Migrationとバックアップ方針。
+5. Web / Electron Desktop共通のContract Test。
+
+第1スライスの対象外:
+
+- .axral.json v1の変更。
+- 既存World Graph Canvasの置き換え。
+- 新しい独立クリエイティブソフトの作成。
+- 汎用画像・動画・音声編集機能。
+- 任意JavaScript実行、独自スクリプト言語、サーバー必須機能。
+- AI利用を必須とする機能。
+
+**最終目標:** Axral WorldCodeを「世界観・設定を構築するツール」から、「世界観を構築し、その世界を使った分岐型作品を制作・再生・配布できる統合制作環境」へ拡張する。
