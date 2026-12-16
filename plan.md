@@ -2104,3 +2104,169 @@ RuntimeはWebとElectron Desktopで共有し、プラットフォームごとに
 - AI利用を必須とする機能。
 
 **最終目標:** Axral WorldCodeを「世界観・設定を構築するツール」から、「世界観を構築し、その世界を使った分岐型作品を制作・再生・配布できる統合制作環境」へ拡張する。
+
+
+# 32. Delivery Scope — First Implementation to Final Product
+
+この節は、Section 31の詳細仕様を実装チームが段階的に実行できるように、「今回着手する範囲」と「最終製品までに必ず実装する範囲」を分けて明示する。**今回のPRで全機能を一度に実装しない。** 各フェーズを独立したPR / 検証単位にし、前フェーズのAcceptance Criteriaを満たしてから次へ進む。
+
+## 32.1 Immediate Scope — Implement Now (Phase I0)
+
+今回の実装対象は、インタラクティブ作品を安全に保存・移行できる共通データ基盤に限定する。
+
+### A. Existing Contract Audit
+
+- Story Authoringの既存Work / Chapter / Scene / Blockモデルを調査する。
+- 現行 .axral-story.json v1 の実際のCodec・保存・読込・編集経路を確認する。
+- 既存Story v1の代表的なfixtureを作成し、現在の挙動を回帰テストで固定する。
+- 既存World Project .axral.json v1のCodecと保存形式を変更しないことをテストで保証する。
+
+### B. Interactive Story v2 Schema
+
+- Story format versionを明示する。
+- Entry Sceneを定義する。
+- Scene / Endingの安定IDを定義する。
+- Choice（label、target、optional condition、effects）を定義する。
+- Flag / Variable（ID、型、初期値）を定義する。
+- Conditionを型付きJSON ASTで定義する。
+- Effectを許可された操作のUnionとして定義する。
+- Graph layout等の編集UIメタデータを作品進行データと分離する。
+- 既存Storyモデルと重複する本文・Scene内容を二重保存しない。
+
+### C. Codec and Validation
+
+- v2 parse / serialize Codec。
+- 必須項目・ID・参照・型の検証。
+- 未知フィールドを保持できる範囲で保持し、破壊的な正規化をしない。
+- Condition / Effectの許可演算子と不正値を検証する。
+- parse → serialize → parseの往復安定性を保証する。
+
+### D. Explicit Migration
+
+- v1を読み込んだだけでは自動的にv2へ書き換えない。
+- v1 → v2移行関数を純粋関数として用意する。
+- 移行前データのバックアップと移行結果の検証手順を定義する。
+- 移行できないデータは理由を返し、元ファイルを保持する。
+- 移行後も既存Story v1を読み込める状態を維持する。
+
+### E. Shared Contract Tests
+
+- Web / Electron Desktop共通のCodec・Schemaテスト。
+- Story v1回帰fixture。
+- Story v2最小fixture。
+- Migration前後のfixture。
+- 不正参照、重複ID、型不一致、未知フィールドのテスト。
+- World Project v1の保存・読込・書き出しに差分がないことを検証する。
+
+**Phase I0 Done Definition:** v1互換を維持したままv2データを安全に保存・読込でき、明示移行と共通Contract Testが通る。Scenario Graph UI、Player、演出機能はこのフェーズに含めない。
+
+## 32.2 Complete Product Scope — Required Before Final Release
+
+最終的には以下すべてを実装する。これはPhase I0の完了後に順番に実施する機能であり、今回の実装範囲ではない。
+
+### Phase I1 — Scenario Graph Editor
+
+- Story Authoring内にScenario Graph専用ビューを追加。
+- Entry / Scene / Choice / Endingノードの作成・編集・削除・複製。
+- Choiceの接続先、表示ラベル、条件、Effectの編集。
+- Graph上のノード配置・ズーム・パン・検索・折りたたみ。
+- Graphから対応Sceneの本文編集へ移動できること。
+- Outline / Scene EditorとGraphの編集内容が同期すること。
+- 到達不能ノード、未接続Choice、未定義参照を可視化すること。
+- World Graph Canvasとは別のデータ領域・操作体系として実装すること。
+
+**完了条件:** 分岐作品をGraphとScene Editorの両方から編集し、保存・再読込後も内容と接続が完全に保持される。
+
+### Phase I2 — Interactive Runtime and Preview Player
+
+- Entry Sceneからの再生。
+- Choiceの条件評価と表示制御。
+- Choice選択時のFlag / Variable更新。
+- Scene遷移とEnding到達。
+- 再生停止・再スタート・任意Sceneからのテスト再生。
+- 選択履歴と現在の状態を保持するRuntime。
+- 現在Scene、Flag値、遷移履歴、遷移理由を表示するDebug View。
+- Preview状態を編集データから分離し、プレビューで元データを変更しない。
+- Web / Desktopで同じRuntimeを利用する。
+
+**完了条件:** 同一Story Fixtureと同一選択履歴で、WebとDesktopの再生結果・Flag値・Endingが一致する。
+
+### Phase I3 — Dialogue, Visual and Audio Presentation
+
+- Dialogue Block（話者、本文、表示名）。
+- Character Portrait（立ち絵、表示位置、レイヤー）。
+- Expression（表情差分の切替）。
+- Background（背景画像の表示・切替）。
+- Narration / Prose（地の文）。
+- Voice Cue（台詞に紐づく音声再生）。
+- BGM（再生・停止・切替）。
+- Sound Effect（効果音再生）。
+- Transition（基本フェード・画面切替）。
+- Wait / Pause（表示・演出待ち）。
+- Direction / Note（制作メモとプレイヤー表示内容を区別）。
+- 欠落素材・非対応形式の検出。
+
+汎用画像編集・音声編集・動画編集機能は作らない。素材制作はAxral InkVector / VO-SE / VO-SE-cut-studio等に任せる。
+
+**完了条件:** 背景・複数キャラクター・表情・台詞・音声・BGMを含むサンプル作品がWeb / Desktopで同様に再生できる。
+
+### Phase I4 — Validation, Export and Distribution
+
+- Entry未設定・無効な遷移先の検査。
+- 到達不能Scene / Endingの検査。
+- 選択肢がなく進行不能になるSceneの検査。
+- Endingへ到達できないルートの検査。
+- Condition / Flag / Effectの型・参照検査。
+- ループの脱出可能性の検査。
+- 欠落Assetの検査。
+- Error / Warning / Suggestionの分類と該当箇所へのナビゲーション。
+- 静的Web Player Bundleの出力。
+- 全素材を含むOffline Bundle（ZIP等）の出力。
+- 編集可能なProject Packageの出力。
+- PreviewとExportで同一Runtimeを使う。
+- サーバーなし・ネット接続なしで作品を再生できること。
+
+**完了条件:** 出力したWeb / Offline作品が編集時Previewと同じ分岐結果を返し、オフライン環境でも単体再生できる。
+
+### Phase I5 — Axral Product Asset Integration
+
+- 共通Asset Manifestと安定Asset ID。
+- InkVectorからSVG / PNG等の背景・立ち絵・UI素材を取り込む。
+- VO-SEから生成したキャラクター音声を台詞Assetとして参照する。
+- Cut Studioのカットシーン・動画・音声素材を作品に配置する。
+- World GraphのCharacter / Location / EventをCanonical IDで参照する。
+- 素材の移動・差し替え・欠落時に参照を修復する導線。
+- 外部アプリとの連携はまずImport / Exportとファイル契約で実現する。常時接続やクラウドサーバーを必須にしない。
+
+**完了条件:** Axral各製品で制作した素材をWorldCode作品へ取り込み、プロジェクトを移動・再起動しても参照が維持される。
+
+## 32.3 Final Product Acceptance
+
+最終リリースは以下をすべて満たした場合に限る。
+
+1. 世界観・キャラクター・場所・設定を既存World Graphで管理できる。
+2. Story Authoringで章・シーン・台詞・地の文を編集できる。
+3. Scenario Graphで分岐・条件・Flag・Endingを視覚的に構築できる。
+4. Preview Playerで作品を最初から最後までプレイできる。
+5. Dialogue / Portrait / Expression / Background / Voice / BGM / SE等の基本演出が動作する。
+6. シナリオの進行不能・参照切れ・条件ミスを検査できる。
+7. Web作品・Offline作品・編集用Projectを出力できる。
+8. Web / Electron Desktop間で編集・保存・再生結果が一致する。
+9. 既存 .axral.json v1とStory v1の互換性が維持される。
+10. InkVector / VO-SE / Cut Studioの素材を共通Asset契約で利用できる。
+11. サーバー・独自AI・有料クラウドを使わなくても中核制作・再生・出力ができる。
+12. 主要機能に自動テストがあり、CIと実機確認の両方を通過する。
+
+## 32.4 Explicit Non-Goals
+
+- 新しい独立クリエイティブソフトを別リポジトリで作らない。
+- InkVector / Cut Studio / VO-SEの編集機能をWorldCode内に再実装しない。
+- World Graph CanvasをScenario Graphに置き換えない。
+- 3Dゲームエンジン、汎用ゲーム制作エンジン、リアルタイム3D機能は今回の最終目標に含めない。
+- 任意JavaScriptや任意コードの実行を作品データに許可しない。
+- サーバー・Axral独自AI・Axralアカウントを必須にしない。
+- Phase I0のPRにPhase I1〜I5の未実装UIや機能を混在させない。
+
+## 32.5 Execution Rule
+
+実装順序は **I0 → I1 → I2 → I3 → I4 → I5** とする。各フェーズで、対象機能の実装、単体テスト、統合テスト、Web / Desktop確認、既存機能の回帰テストを完了させる。各フェーズのAcceptance Criteriaを満たした後に次フェーズへ進む。大規模な一括実装より、レビュー・CI・回帰確認可能な小さなPRに分割する。
