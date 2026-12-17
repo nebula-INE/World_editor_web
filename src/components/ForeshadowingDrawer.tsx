@@ -22,12 +22,12 @@ import {
   validateForeshadowing,
   calculateForeshadowingStats
 } from '../core/foreshadowing';
-import type { AxralStoryV1 } from '../core/story';
+import type { AnyAxralStory } from '../core/story-v2';
 
 interface ForeshadowingDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  story: AxralStoryV1;
+  story: AnyAxralStory;
   items: ForeshadowingItem[];
   onUpdateItems: (items: ForeshadowingItem[]) => void;
   onSelectScene: (sceneId: string) => void;
@@ -113,8 +113,8 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-150">
       <div className="w-full max-w-xl bg-neutral-900 border-l border-neutral-800 h-full flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/70 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/70 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-semibold text-neutral-100 truncate">伏線・プロットフラグ管理</h2>
@@ -127,6 +127,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
             type="button"
             onClick={onClose}
             className="p-2 sm:p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors shrink-0"
+            title="閉じる"
           >
             <X className="w-5 h-5" />
           </button>
@@ -159,7 +160,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
 
         {/* Consistency Findings Warnings (if any) */}
         {findings.length > 0 && (
-          <div className="px-4 sm:px-6 py-2.5 bg-rose-950/20 border-b border-rose-900/40 space-y-1.5 shrink-0">
+          <div className="px-4 sm:px-6 py-2 bg-rose-950/20 border-b border-rose-900/40 space-y-1.5 shrink-0 max-h-28 overflow-y-auto">
             {findings.map((f, i) => (
               <div key={i} className="flex items-start gap-2 text-xs text-rose-300">
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
@@ -205,7 +206,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
         {isAdding && (
           <form
             onSubmit={handleAddItem}
-            className="p-4 mx-4 sm:mx-6 my-3 bg-neutral-950 border border-neutral-800 rounded-lg space-y-3 shrink-0"
+            className="p-3.5 sm:p-4 mx-3 sm:mx-6 my-2.5 bg-neutral-950 border border-neutral-800 rounded-lg space-y-3 shrink-0 max-h-[45dvh] overflow-y-auto"
           >
             <div>
               <label className="block text-[11px] font-medium text-neutral-300 mb-1">
@@ -287,7 +288,7 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
         )}
 
         {/* List of items */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
           {filteredItems.length === 0 ? (
             <div className="text-center py-12 text-neutral-500 text-xs">
               該当する伏線・フラグはありません。
@@ -414,6 +415,17 @@ export const ForeshadowingDrawer: React.FC<ForeshadowingDrawerProps> = ({
               );
             })
           )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-4 sm:px-6 py-2.5 border-t border-neutral-800 bg-neutral-950/70 flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-xs font-medium text-neutral-200 transition-colors"
+          >
+            閉じる
+          </button>
         </div>
       </div>
     </div>

@@ -137,36 +137,36 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   return (
     <div className={`bg-[#181B20] border-t border-[#2B2E36] flex flex-col z-20 ${mobileFullHeight ? 'h-full border-t-0' : ''}`}>
       {/* Tab Bar / Header */}
-      <div className="min-h-[38px] px-2 md:px-3 bg-[#15171C] border-b border-[#2B2E36] flex items-center justify-between gap-2 text-xs select-none shrink-0">
+      <div className="min-h-[38px] px-2 lg:px-3 bg-[#15171C] border-b border-[#2B2E36] flex items-center justify-between gap-2 text-xs select-none shrink-0">
         <div className="flex items-center space-x-1 overflow-x-auto no-scrollbar min-w-0 flex-1">
           {/* Layer Tab Button */}
           <button
             id={mobileFullHeight ? 'mobile-tab-layers' : 'tab-layers'}
             onClick={() => { setActiveTab('layers'); setIsCollapsed(false); }}
-            className={`px-2.5 md:px-3 py-2 md:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-2.5 lg:px-3 py-2 lg:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'layers' && !effectiveCollapsed
                 ? 'bg-[#181B20] text-emerald-400 border-t-2 border-emerald-500'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-[#1E222A]'
             }`}
           >
             <Layers className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="md:hidden">レイヤー</span>
-            <span className="hidden md:inline">所属レイヤー (Phase 1, §13)</span>
+            <span className="xl:hidden">レイヤー</span>
+            <span className="hidden xl:inline">所属レイヤー (Phase 1, §13)</span>
           </button>
 
           {/* Timeline Tab Button */}
           <button
             id={mobileFullHeight ? 'mobile-tab-timeline' : 'tab-timeline'}
             onClick={() => { setActiveTab('timeline'); setIsCollapsed(false); }}
-            className={`px-2.5 md:px-3 py-2 md:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-2.5 lg:px-3 py-2 lg:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'timeline' && !effectiveCollapsed
                 ? 'bg-[#181B20] text-sky-400 border-t-2 border-sky-500'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-[#1E222A]'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            <span className="md:hidden">年表</span>
-            <span className="hidden md:inline">Timeline Lens (Phase 3, §14)</span>
+            <span className="xl:hidden">年表</span>
+            <span className="hidden xl:inline">Timeline Lens (Phase 3, §14)</span>
             {timelineMode && (
               <span className="text-[10px] font-mono text-sky-300 tabular-nums">· t={timestamp}</span>
             )}
@@ -176,15 +176,15 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
           <button
             id={mobileFullHeight ? 'mobile-tab-linter' : 'tab-linter'}
             onClick={() => { setActiveTab('linter'); setIsCollapsed(false); }}
-            className={`px-2.5 md:px-3 py-2 md:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-2.5 lg:px-3 py-2 lg:py-1.5 rounded-t font-medium flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'linter' && !effectiveCollapsed
                 ? 'bg-[#181B20] text-amber-400 border-t-2 border-amber-500'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-[#1E222A]'
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
-            <span className="md:hidden">矛盾検証</span>
-            <span className="hidden md:inline">Worldbuilding Linter (Phase 4, §15)</span>
+            <span className="xl:hidden">矛盾検証</span>
+            <span className="hidden xl:inline">Worldbuilding Linter (Phase 4, §15)</span>
             {issueCount > 0 && (
               <span className={`font-mono tabular-nums text-[11px] font-semibold ${
                 criticalCount > 0 ? 'text-amber-300' : 'text-sky-300'
@@ -195,8 +195,8 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
           </button>
         </div>
 
-        {/* Right Toolbar Actions & Collapse toggle (Desktop inline) */}
-        <div className="hidden md:flex items-center space-x-2 shrink-0">
+        {/* Right Toolbar Actions & Collapse toggle (Desktop lg+ inline) */}
+        <div className="hidden lg:flex items-center space-x-2 shrink-0">
           {onOpenKnowledgeModal && (
             <button
               id="btn-open-knowledge-matrix"
@@ -231,9 +231,9 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
         </div>
       </div>
 
-      {/* Mobile Quick Action Bar for Knowledge Matrix & Impact Map */}
+      {/* Compact Quick Action Bar for Knowledge Matrix & Impact Map (< lg) */}
       {(onOpenKnowledgeModal || onOpenImpactMap) && (
-        <div className="md:hidden px-2.5 py-1.5 bg-[#14171D] border-b border-[#252932] flex items-center gap-2 shrink-0">
+        <div className="lg:hidden px-2.5 py-1.5 bg-[#14171D] border-b border-[#252932] flex items-center gap-2 shrink-0">
           {onOpenKnowledgeModal && (
             <button
               onClick={onOpenKnowledgeModal}
@@ -257,7 +257,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
 
       {/* Tab Contents */}
       {!effectiveCollapsed && (
-        <div className={`${mobileFullHeight ? 'flex-1 min-h-0' : 'h-60'} p-3 overflow-y-auto`}>
+        <div className={`${mobileFullHeight ? 'flex-1 min-h-0' : 'h-52 xl:h-60'} p-3 overflow-y-auto`}>
           {activeTab === 'layers' && (
             <div className="h-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-gray-200">
               {(allLayers || LAYER_HIERARCHY).map(layer => {

@@ -98,50 +98,41 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 md:p-6 animate-in fade-in duration-150">
       <div className="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-5xl h-[92dvh] sm:h-[85vh] flex flex-col shadow-2xl overflow-hidden text-neutral-100">
         {/* Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/70 shrink-0">
+        <div className="flex items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 sm:py-3.5 border-b border-neutral-800 bg-neutral-950/70 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <div className="p-1.5 sm:p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 shrink-0">
               <GitFork className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex flex-wrap items-center gap-x-2">
-                <span>タイムライン分岐＆IFルート</span>
-                <span className="text-xs font-normal text-cyan-400 font-mono">
+              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex items-center gap-x-2 min-w-0">
+                <span className="truncate">タイムライン分岐＆IFルート</span>
+                <span className="hidden sm:inline text-xs font-normal text-cyan-400 font-mono truncate">
                   · 【{activeBranch?.name}】
                 </span>
               </h2>
-              <p className="hidden sm:block text-xs text-neutral-400">
+              <p className="hidden md:block text-xs text-neutral-400 truncate">
                 ゲーム・マダミス・ループものの世界線分岐と、ルートごとの生死・所属レイヤー差分比較
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsAdding(!isAdding)}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-md text-xs font-semibold transition-colors shadow-sm whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>新しいIF分岐</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors shrink-0"
+            title="閉じる"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Tab switch bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 px-3 sm:px-6 bg-neutral-950/40 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 px-3 sm:px-6 py-1 sm:py-0 bg-neutral-950/40 shrink-0">
           <div className="flex overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveTab('tree')}
-              className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              className={`px-3 sm:px-4 py-2.5 text-xs font-semibold border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 activeTab === 'tree'
                   ? 'border-cyan-500 text-cyan-400 bg-cyan-500/5'
                   : 'border-transparent text-neutral-400 hover:text-neutral-200'
@@ -153,7 +144,7 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('diff')}
-              className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs font-semibold border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              className={`px-3 sm:px-4 py-2.5 text-xs font-semibold border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 activeTab === 'diff'
                   ? 'border-cyan-500 text-cyan-400 bg-cyan-500/5'
                   : 'border-transparent text-neutral-400 hover:text-neutral-200'
@@ -164,9 +155,19 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-neutral-400 py-1.5 sm:py-0">
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
-            <span>時点: <strong className="font-mono text-white tabular-nums">t={currentTimestamp}</strong></span>
+          <div className="flex items-center gap-2.5 text-xs text-neutral-400 py-1">
+            <span className="flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span>時点: <strong className="font-mono text-white tabular-nums">t={currentTimestamp}</strong></span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsAdding(!isAdding)}
+              className="flex items-center gap-1 px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded-md text-xs font-semibold transition-colors shadow-sm whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>新しいIF分岐</span>
+            </button>
           </div>
         </div>
 
@@ -257,7 +258,7 @@ export const TimelineBranchModal: React.FC<TimelineBranchModalProps> = ({
         {/* Tab 1: Visual Tree Graph & Branch Cards */}
         {activeTab === 'tree' && (
           <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {branches.map((branch, index) => {
                 const isActive = branch.id === activeBranchId;
                 const parent = branches.find(b => b.id === branch.parentBranchId);

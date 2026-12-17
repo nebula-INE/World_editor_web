@@ -29,7 +29,7 @@ export const CandidatePanel: React.FC<CandidatePanelProps> = ({
   const sortedCandidates = [...candidates].sort((a, b) => b.confidence - a.confidence);
 
   return (
-    <div className="h-full flex flex-col bg-[#16181D] md:border-l border-[#2B2E36] overflow-hidden min-w-0">
+    <div className="h-full flex flex-col bg-[#16181D] lg:border-l border-[#2B2E36] overflow-hidden min-w-0">
       {/* Header */}
       <div className="h-9 px-3 bg-[#1A1D23] border-b border-[#2B2E36] flex items-center justify-between gap-2 text-xs text-gray-300 shrink-0">
         <div className="flex items-center space-x-2 min-w-0">

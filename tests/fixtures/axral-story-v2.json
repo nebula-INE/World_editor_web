@@ -1,0 +1,150 @@
+{
+  "format": "axral-story",
+  "schema_version": 2,
+  "work_id": "work_interactive_001",
+  "title": "霧の境界駅",
+  "kind": "game_scenario",
+  "entry_scene_id": "scene_intro",
+  "chapters": [
+    {
+      "id": "chap_01",
+      "title": "第一章：到着",
+      "order": 0,
+      "scenes": [
+        {
+          "id": "scene_intro",
+          "title": "霧のプラットホーム",
+          "order": 0,
+          "blocks": [
+            {
+              "id": "blk_intro_01",
+              "type": "narration",
+              "order": 0,
+              "text": "終電が去った後、駅には白い霧だけが降りていた。"
+            },
+            {
+              "id": "blk_intro_02",
+              "type": "dialogue",
+              "order": 1,
+              "character_id": "Alice",
+              "speaker_name": "アリス",
+              "text": "「改札の鍵を拾うか、それともそのまま待合室へ入るか……」"
+            }
+          ]
+        },
+        {
+          "id": "scene_waiting_room",
+          "title": "静かな待合室",
+          "order": 1,
+          "blocks": [
+            {
+              "id": "blk_wait_01",
+              "type": "dialogue",
+              "order": 0,
+              "character_id": "Bob",
+              "speaker_name": "ボブ",
+              "text": "「鍵を持っているなら、地下の倉庫が開けられるはずだ。」"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "flags": [
+    {
+      "id": "has_key",
+      "name": "改札の鍵",
+      "type": "boolean",
+      "initial_value": false,
+      "scope": "session",
+      "description": "プラットホームで鍵を拾ったかどうか"
+    },
+    {
+      "id": "trust_bob",
+      "name": "ボブの信頼度",
+      "type": "number",
+      "initial_value": 0,
+      "scope": "session"
+    }
+  ],
+  "choices": [
+    {
+      "id": "ch_take_key",
+      "scene_id": "scene_intro",
+      "label": "落ちていた真鍮の鍵を拾ってから待合室へ行く",
+      "order": 0,
+      "target_type": "scene",
+      "target_id": "scene_waiting_room",
+      "effects": [
+        { "op": "set", "flag_id": "has_key", "value": true },
+        { "op": "increment", "flag_id": "trust_bob", "amount": 1 }
+      ]
+    },
+    {
+      "id": "ch_skip_key",
+      "scene_id": "scene_intro",
+      "label": "何も拾わずに待合室へ入る",
+      "order": 1,
+      "target_type": "scene",
+      "target_id": "scene_waiting_room"
+    },
+    {
+      "id": "ch_open_vault",
+      "scene_id": "scene_waiting_room",
+      "label": "鍵を使って地下倉庫の扉を開ける",
+      "order": 0,
+      "target_type": "ending",
+      "target_id": "end_truth",
+      "condition": { "op": "eq", "flag_id": "has_key", "value": true },
+      "disabled_behavior": "disable",
+      "disabled_reason": "真鍮の鍵が必要です"
+    },
+    {
+      "id": "ch_leave_station",
+      "scene_id": "scene_waiting_room",
+      "label": "夜明けを待って駅を後にする",
+      "order": 1,
+      "target_type": "ending",
+      "target_id": "end_dawn"
+    }
+  ],
+  "endings": [
+    {
+      "id": "end_truth",
+      "title": "True End：閉ざされた記録",
+      "summary": "鍵を使って地下倉庫を開け、駅の秘密に辿り着いた。",
+      "route_id": "route_truth",
+      "blocks": [
+        {
+          "id": "blk_end_truth_01",
+          "type": "narration",
+          "order": 0,
+          "text": "重たい鉄扉の奥で、失われた時刻表が静かに目を覚ました。"
+        }
+      ]
+    },
+    {
+      "id": "end_dawn",
+      "title": "Normal End：夜明けの始発",
+      "summary": "真相には触れぬまま、霧が晴れた駅を後にした。",
+      "route_id": "route_normal",
+      "blocks": [
+        {
+          "id": "blk_end_dawn_01",
+          "type": "narration",
+          "order": 0,
+          "text": "東の空が白み始め、一番列車がホームへ滑り込んでくる。"
+        }
+      ]
+    }
+  ],
+  "assets": [],
+  "scenario_layout": {
+    "node_positions": {
+      "scene_intro": { "x": 120, "y": 140 },
+      "scene_waiting_room": { "x": 440, "y": 140 },
+      "end_truth": { "x": 780, "y": 80 },
+      "end_dawn": { "x": 780, "y": 240 }
+    }
+  }
+}

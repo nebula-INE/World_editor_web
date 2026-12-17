@@ -5,18 +5,18 @@
 
 import type { QuickFixAction } from './contradiction-compiler';
 import { newEvent, type Event } from './events';
-import type { AxralStoryV1 } from './story';
+import type { AnyAxralStory } from './story-v2';
 
 export interface QuickFixContext {
   editorText: string;
   events: Event[];
-  story?: AxralStoryV1 | null;
+  story?: AnyAxralStory | null;
 }
 
 export interface QuickFixResult {
   nextEditorText?: string;
   nextEvents?: Event[];
-  nextStory?: AxralStoryV1;
+  nextStory?: AnyAxralStory;
   summary: string;
 }
 
@@ -207,7 +207,7 @@ export function executeQuickFix(fix: QuickFixAction, ctx: QuickFixContext): Quic
       if (!ctx.story) return { summary: '物語データが開かれていません。' };
       const sceneId = String(p.sceneId || '');
       const ts = Number(p.timestamp ?? 0);
-      const nextStory: AxralStoryV1 = {
+      const nextStory = {
         ...ctx.story,
         chapters: ctx.story.chapters.map(ch => ({
           ...ch,
@@ -215,7 +215,7 @@ export function executeQuickFix(fix: QuickFixAction, ctx: QuickFixContext): Quic
             sc.id === sceneId ? { ...sc, timestamp: ts } : sc
           ),
         })),
-      };
+      } as AnyAxralStory;
       return {
         nextStory,
         summary: `シーンのタイムスタンプを t=${ts} へ更新しました。`,
@@ -226,7 +226,7 @@ export function executeQuickFix(fix: QuickFixAction, ctx: QuickFixContext): Quic
       if (!ctx.story) return { summary: '物語データが開かれていません。' };
       const sceneId = String(p.sceneId || '');
       const layer = String(p.layer || 'Su-ken');
-      const nextStory: AxralStoryV1 = {
+      const nextStory = {
         ...ctx.story,
         chapters: ctx.story.chapters.map(ch => ({
           ...ch,
@@ -234,7 +234,7 @@ export function executeQuickFix(fix: QuickFixAction, ctx: QuickFixContext): Quic
             sc.id === sceneId ? { ...sc, layer } : sc
           ),
         })),
-      };
+      } as AnyAxralStory;
       return {
         nextStory,
         summary: `シーンの所属レイヤーを【${layer}】に更新しました。`,
@@ -245,7 +245,7 @@ export function executeQuickFix(fix: QuickFixAction, ctx: QuickFixContext): Quic
       if (!ctx.story) return { summary: '物語データが開かれていません。' };
       const sceneId = String(p.sceneId || '');
       const location = String(p.location || '');
-      const nextStory: AxralStoryV1 = {
+      const nextStory = {
         ...ctx.story,
         chapters: ctx.story.chapters.map(ch => ({
           ...ch,
@@ -253,7 +253,7 @@ export function executeQuickFix(fix: QuickFixAction, ctx: QuickFixContext): Quic
             sc.id === sceneId ? { ...sc, location } : sc
           ),
         })),
-      };
+      } as AnyAxralStory;
       return {
         nextStory,
         summary: `シーンの舞台場所を「${location}」に同期しました。`,

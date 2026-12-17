@@ -13,7 +13,7 @@ import {
 import { newEvent, type Event } from './events';
 import type { ForeshadowingItem } from './foreshadowing';
 import type { ParseResult } from './parser';
-import type { AxralStoryV1 } from './story';
+import type { AnyAxralStory } from './story-v2';
 import { WorldStateEngine } from './world_state';
 
 export type WhatIfScenario =
@@ -48,7 +48,7 @@ export function simulateWhatIfChange(
   scenario: WhatIfScenario,
   parseResult: ParseResult,
   events: Event[],
-  story: AxralStoryV1 | null | undefined,
+  story: AnyAxralStory | null | undefined,
   foreshadowingItems?: ForeshadowingItem[]
 ): WhatIfSimulationResult {
   const knowledgeSeed = buildEntityKnowledgeSeed(parseResult);

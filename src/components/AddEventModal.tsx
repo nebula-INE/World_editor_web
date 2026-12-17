@@ -76,14 +76,15 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({
     <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-2.5 sm:p-4">
       <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-md max-h-[92dvh] overflow-y-auto shadow-2xl animate-fadeIn">
         {/* Modal Header */}
-        <div className="px-4 py-3 bg-[#15171C] border-b border-[#2F3440] flex items-center justify-between">
-          <div className="flex items-center space-x-2 text-sm font-semibold text-gray-100">
-            <Calendar className="w-4 h-4 text-sky-400" />
-            <span>Event を追加</span>
+        <div className="px-4 py-3 bg-[#15171C] border-b border-[#2F3440] flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 text-sm font-semibold text-gray-100 min-w-0 flex-1">
+            <Calendar className="w-4 h-4 text-sky-400 shrink-0" />
+            <span className="truncate">Event を追加</span>
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-200 p-1 rounded hover:bg-[#252A36]"
+            className="text-gray-400 hover:text-gray-200 p-1 rounded hover:bg-[#252A36] shrink-0"
+            title="閉じる"
           >
             <X className="w-4 h-4" />
           </button>

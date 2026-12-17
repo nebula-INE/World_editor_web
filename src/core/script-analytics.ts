@@ -4,7 +4,7 @@
  * and scene-by-character occurrence matrices.
  */
 
-import type { AxralStoryV1 } from './story';
+import type { AnyAxralStory } from './story-v2';
 
 export interface SpeakerStat {
   name: string;
@@ -49,7 +49,7 @@ export interface ScriptAnalyticsResult {
   layerBreakdown: Record<string, number>;
 }
 
-export function computeScriptAnalytics(story: AxralStoryV1): ScriptAnalyticsResult {
+export function computeScriptAnalytics(story: AnyAxralStory): ScriptAnalyticsResult {
   let totalCharsWithSpaces = 0;
   let totalCharsNoSpaces = 0;
   let totalLines = 0;

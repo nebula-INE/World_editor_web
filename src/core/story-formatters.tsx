@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AxralStoryV1, StoryBlock } from './story';
+import type { AnyAxralStory } from './story-v2';
 import type { WorldModel } from './models';
 import type { WorldState } from './world_state';
 
@@ -51,7 +51,7 @@ export function stripRubyNotation(text: string): string {
 /**
  * Calculates story metrics
  */
-export function calculateStoryStats(story: AxralStoryV1) {
+export function calculateStoryStats(story: AnyAxralStory) {
   let charCount = 0;
   let blockCount = 0;
   let sceneCount = 0;
@@ -84,7 +84,7 @@ export function calculateStoryStats(story: AxralStoryV1) {
 /**
  * Formats full story into standard screenplay text
  */
-export function formatAsScreenplayText(story: AxralStoryV1): string {
+export function formatAsScreenplayText(story: AnyAxralStory): string {
   const lines: string[] = [];
   lines.push(`『${story.title}』`);
   lines.push(`種別: ${story.kind}`);
@@ -114,6 +114,10 @@ export function formatAsScreenplayText(story: AxralStoryV1): string {
           lines.push(`（N）「${blk.text.trim().replace(/^「|」$/g, '')}」`);
         } else if (blk.type === 'note') {
           lines.push(`/* ${blk.text.trim()} */`);
+        } else if (blk.type === 'visual_cue' || blk.type === 'audio_cue' || blk.type === 'transition' || blk.type === 'wait') {
+          if (blk.text.trim()) {
+            lines.push(`　　[${blk.type}] ${blk.text.trim()}`);
+          }
         } else {
           // prose
           lines.push(`　${blk.text.trim().replace(/\n/g, '\n　')}`);
@@ -142,7 +146,7 @@ export interface CharacterConsistencyItem {
  * Analyzes consistency between characters referenced in the story and the WorldCode model
  */
 export function inspectStoryCharacterConsistency(
-  story: AxralStoryV1,
+  story: AnyAxralStory,
   worldModel?: WorldModel | WorldState
 ): CharacterConsistencyItem[] {
   const charMap = new Map<string, { blockCount: number }>();

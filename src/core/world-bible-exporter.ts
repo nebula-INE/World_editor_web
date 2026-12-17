@@ -8,7 +8,7 @@
 import type { WorldModel, Entity, Relation } from './models';
 import type { WorldState } from './world_state';
 import type { Event as WorldEvent } from './events';
-import type { AxralStoryV1 } from './story';
+import type { AnyAxralStory } from './story-v2';
 import { getLayerColor } from './layers';
 
 export interface BibleEntityEntry {
@@ -57,7 +57,7 @@ export interface WorldBibleData {
 
 export function buildWorldBibleData(
   worldModel: WorldModel | WorldState,
-  story?: AxralStoryV1 | null,
+  story?: AnyAxralStory | null,
   events: WorldEvent[] = [],
   allLayers: string[] = ['Su-ken', 'Kan-ken', 'An-ken', 'Ki-ken']
 ): WorldBibleData {

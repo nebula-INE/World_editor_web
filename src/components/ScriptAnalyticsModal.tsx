@@ -13,13 +13,13 @@ import {
   MessageSquare,
   User
 } from 'lucide-react';
-import type { AxralStoryV1 } from '../core/story';
+import type { AnyAxralStory } from '../core/story-v2';
 import { computeScriptAnalytics, type ScriptAnalyticsResult } from '../core/script-analytics';
 import { getLayerColor } from '../core/layers';
 import { getPovColor } from '../core/pov';
 
 interface ScriptAnalyticsModalProps {
-  story: AxralStoryV1;
+  story: AnyAxralStory;
   onClose: () => void;
 }
 
@@ -76,13 +76,13 @@ export const ScriptAnalyticsModal: React.FC<ScriptAnalyticsModalProps> = ({ stor
       <div className="bg-[#121620] border border-slate-700/80 rounded-xl shadow-2xl w-full max-w-5xl max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden text-slate-100">
         
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-slate-800 bg-[#161b28] shrink-0">
+        <div className="flex items-center justify-between gap-2.5 px-3.5 sm:px-6 py-2.5 sm:py-3.5 border-b border-slate-800 bg-[#161b28] shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <div className="p-1.5 sm:p-2 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
               <BarChart2 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-lg font-bold text-slate-100 truncate">
+              <h2 className="text-sm sm:text-base font-bold text-slate-100 truncate">
                 執筆統計＆キャスト分析
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-400 truncate">
@@ -98,61 +98,15 @@ export const ScriptAnalyticsModal: React.FC<ScriptAnalyticsModalProps> = ({ stor
               title="統計要約をクリップボードにコピー"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? 'コピー完了' : 'サマリー'}
+              <span className="hidden sm:inline">{copied ? 'コピー完了' : 'サマリー'}</span>
             </button>
             <button
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+              title="閉じる"
             >
               <X className="w-5 h-5" />
             </button>
-          </div>
-        </div>
-
-        {/* Top KPI Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3 p-3.5 sm:p-6 border-b border-slate-800/80 bg-[#131824]/60 shrink-0">
-          <div className="bg-[#181f30] border border-slate-800 p-2.5 sm:p-3.5 rounded-xl">
-            <div className="text-[11px] sm:text-xs text-slate-400 font-medium mb-1">総文字数（空白除外）</div>
-            <div className="text-lg sm:text-2xl font-bold text-white tracking-tight tabular-nums">
-              {stats.totalCharsNoSpaces.toLocaleString()}
-              <span className="text-xs font-normal text-slate-400 ml-1">字</span>
-            </div>
-            <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 tabular-nums">
-              空白込み: {stats.totalCharsWithSpaces.toLocaleString()} 字
-            </div>
-          </div>
-
-          <div className="bg-[#181f30] border border-slate-800 p-2.5 sm:p-3.5 rounded-xl">
-            <div className="text-[11px] sm:text-xs text-slate-400 font-medium mb-1">台詞比率</div>
-            <div className="text-lg sm:text-2xl font-bold text-indigo-400 tracking-tight flex flex-wrap items-baseline gap-1 tabular-nums">
-              {stats.dialogueRatio}%
-              <span className="text-[11px] sm:text-xs font-normal text-slate-400">({stats.dialogueChars.toLocaleString()}字)</span>
-            </div>
-            <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 tabular-nums">
-              地の文他: {(stats.directionChars + stats.proseChars).toLocaleString()} 字
-            </div>
-          </div>
-
-          <div className="bg-[#181f30] border border-slate-800 p-2.5 sm:p-3.5 rounded-xl">
-            <div className="text-[11px] sm:text-xs text-slate-400 font-medium mb-1">登場キャスト数</div>
-            <div className="text-lg sm:text-2xl font-bold text-emerald-400 tracking-tight tabular-nums">
-              {stats.speakers.length}
-              <span className="text-xs font-normal text-slate-400 ml-1">名</span>
-            </div>
-            <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 tabular-nums">
-              台詞総計: {stats.speakers.reduce((sum, s) => sum + s.lineCount, 0)} 件
-            </div>
-          </div>
-
-          <div className="bg-[#181f30] border border-slate-800 p-2.5 sm:p-3.5 rounded-xl">
-            <div className="text-[11px] sm:text-xs text-slate-400 font-medium mb-1">構成規模</div>
-            <div className="text-lg sm:text-2xl font-bold text-amber-400 tracking-tight tabular-nums">
-              {stats.totalScenes}
-              <span className="text-xs font-normal text-slate-400 ml-1">シーン</span>
-            </div>
-            <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 tabular-nums">
-              {stats.totalChapters} 章 · {stats.totalLines} 行
-            </div>
           </div>
         </div>
 
@@ -160,7 +114,7 @@ export const ScriptAnalyticsModal: React.FC<ScriptAnalyticsModalProps> = ({ stor
         <div className="flex border-b border-slate-800 px-3 sm:px-6 bg-[#141926] overflow-x-auto no-scrollbar shrink-0">
           <button
             onClick={() => setActiveTab('cast')}
-            className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'cast'
                 ? 'border-indigo-500 text-indigo-400 bg-indigo-500/5'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -171,7 +125,7 @@ export const ScriptAnalyticsModal: React.FC<ScriptAnalyticsModalProps> = ({ stor
           </button>
           <button
             onClick={() => setActiveTab('matrix')}
-            className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'matrix'
                 ? 'border-indigo-500 text-indigo-400 bg-indigo-500/5'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -182,7 +136,7 @@ export const ScriptAnalyticsModal: React.FC<ScriptAnalyticsModalProps> = ({ stor
           </button>
           <button
             onClick={() => setActiveTab('layers')}
-            className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'layers'
                 ? 'border-indigo-500 text-indigo-400 bg-indigo-500/5'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -193,7 +147,7 @@ export const ScriptAnalyticsModal: React.FC<ScriptAnalyticsModalProps> = ({ stor
           </button>
           <button
             onClick={() => setActiveTab('pov')}
-            className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'pov'
                 ? 'border-indigo-500 text-indigo-400 bg-indigo-500/5'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -204,8 +158,54 @@ export const ScriptAnalyticsModal: React.FC<ScriptAnalyticsModalProps> = ({ stor
           </button>
         </div>
 
-        {/* Tab Content Area */}
-        <div className="p-3.5 sm:p-6 overflow-y-auto flex-1 space-y-4">
+        {/* Scrollable Content Area (includes KPI Cards so short viewports never starve content) */}
+        <div className="p-3.5 sm:p-6 overflow-y-auto flex-1 space-y-4 min-h-0">
+          {/* Top KPI Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="bg-[#181f30] border border-slate-800 p-2.5 sm:p-3.5 rounded-xl">
+              <div className="text-[11px] sm:text-xs text-slate-400 font-medium mb-1">総文字数（空白除外）</div>
+              <div className="text-lg sm:text-2xl font-bold text-white tracking-tight tabular-nums">
+                {stats.totalCharsNoSpaces.toLocaleString()}
+                <span className="text-xs font-normal text-slate-400 ml-1">字</span>
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 tabular-nums">
+                空白込み: {stats.totalCharsWithSpaces.toLocaleString()} 字
+              </div>
+            </div>
+
+            <div className="bg-[#181f30] border border-slate-800 p-2.5 sm:p-3.5 rounded-xl">
+              <div className="text-[11px] sm:text-xs text-slate-400 font-medium mb-1">台詞比率</div>
+              <div className="text-lg sm:text-2xl font-bold text-indigo-400 tracking-tight flex flex-wrap items-baseline gap-1 tabular-nums">
+                {stats.dialogueRatio}%
+                <span className="text-[11px] sm:text-xs font-normal text-slate-400">({stats.dialogueChars.toLocaleString()}字)</span>
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 tabular-nums">
+                地の文他: {(stats.directionChars + stats.proseChars).toLocaleString()} 字
+              </div>
+            </div>
+
+            <div className="bg-[#181f30] border border-slate-800 p-2.5 sm:p-3.5 rounded-xl">
+              <div className="text-[11px] sm:text-xs text-slate-400 font-medium mb-1">登場キャスト数</div>
+              <div className="text-lg sm:text-2xl font-bold text-emerald-400 tracking-tight tabular-nums">
+                {stats.speakers.length}
+                <span className="text-xs font-normal text-slate-400 ml-1">名</span>
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 tabular-nums">
+                台詞総計: {stats.speakers.reduce((sum, s) => sum + s.lineCount, 0)} 件
+              </div>
+            </div>
+
+            <div className="bg-[#181f30] border border-slate-800 p-2.5 sm:p-3.5 rounded-xl">
+              <div className="text-[11px] sm:text-xs text-slate-400 font-medium mb-1">構成規模</div>
+              <div className="text-lg sm:text-2xl font-bold text-amber-400 tracking-tight tabular-nums">
+                {stats.totalScenes}
+                <span className="text-xs font-normal text-slate-400 ml-1">シーン</span>
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 tabular-nums">
+                {stats.totalChapters} 章 · {stats.totalLines} 行
+              </div>
+            </div>
+          </div>
           
           {/* TAB 1: CAST SHARE */}
           {activeTab === 'cast' && (

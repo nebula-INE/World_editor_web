@@ -13,13 +13,13 @@ import {
   Trash2,
   Maximize2
 } from 'lucide-react';
-import type { AxralStoryV1, StoryScene } from '../core/story';
+import type { AnyAxralStory } from '../core/story-v2';
 import { getPovColor } from '../core/pov';
 import { getLayerColor } from '../core/layers';
 import type { ForeshadowingItem } from '../core/foreshadowing';
 
 interface SceneCorkboardProps {
-  story: AxralStoryV1;
+  story: AnyAxralStory;
   selectedChapterId: string | null;
   selectedSceneId: string | null;
   onSelectScene: (sceneId: string) => void;
@@ -57,7 +57,7 @@ export const SceneCorkboard: React.FC<SceneCorkboardProps> = ({
   const currentChapter = story.chapters.find(c => c.id === selectedChapterId) || story.chapters[0];
   const scenes = currentChapter?.scenes || [];
 
-  const handleStartEditTitle = (scene: StoryScene) => {
+  const handleStartEditTitle = (scene: { id: string; title: string }) => {
     setEditingTitleId(scene.id);
     setTempTitle(scene.title);
   };
@@ -95,8 +95,8 @@ export const SceneCorkboard: React.FC<SceneCorkboardProps> = ({
       </div>
 
       {/* Cards Grid */}
-      <div className="flex-1 overflow-y-auto p-3 sm:p-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-5 @container">
+        <div className="grid grid-cols-1 @[480px]:grid-cols-2 @[760px]:grid-cols-3 @[1050px]:grid-cols-4 gap-3 sm:gap-4">
           {scenes.map((scene, index) => {
             const isSelected = scene.id === selectedSceneId;
             const povCharacter = (scene as any).pov_character_id || (scene as any).povCharacter || '三人称客観';

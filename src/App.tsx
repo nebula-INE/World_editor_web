@@ -35,7 +35,7 @@ import {
 } from './core/contradiction-compiler';
 import { buildEntityKnowledgeSeed, type WhatIfScenario } from './core/impact-analysis';
 import { executeQuickFix } from './core/quick-fixes';
-import { parseStory, type AxralStoryV1 } from './core/story';
+import { parseAnyStory, type AnyAxralStory } from './core/story-v2';
 import type { ForeshadowingItem } from './core/foreshadowing';
 import { ImpactMapModal } from './components/ImpactMapModal';
 import { KnowledgeSecretModal } from './components/KnowledgeSecretModal';
@@ -116,10 +116,10 @@ export const App: React.FC = () => {
   const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
   const [mobileActivePane, setMobileActivePane] = useState<'editor' | 'graph' | 'candidates' | 'tools'>('editor');
 
-  const [activeStory, setActiveStory] = useState<AxralStoryV1 | null>(() => {
+  const [activeStory, setActiveStory] = useState<AnyAxralStory | null>(() => {
     try {
       const saved = localStorage.getItem('axral_active_story');
-      if (saved) return parseStory(JSON.parse(saved));
+      if (saved) return parseAnyStory(JSON.parse(saved));
     } catch {}
     return null;
   });
@@ -1020,13 +1020,13 @@ export const App: React.FC = () => {
         onOpenBranchModal={() => setIsBranchModalOpen(true)}
       />
 
-      {/* Main Split Area (Desktop: 3-Column, Mobile: Tab-Switched Single Pane) */}
+      {/* Main Split Area (Desktop lg+: 3-Column, Portrait/Half-Screen < lg: Tab-Switched Single Pane) */}
       <main className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* Left: Codex Syntax Editor */}
         <div
           className={`${
             mobileActivePane === 'editor' ? 'flex w-full' : 'hidden'
-          } md:flex md:w-[30%] md:min-w-[280px] md:max-w-[460px] h-full flex-shrink-0 flex-col min-w-0`}
+          } lg:flex lg:w-[29%] lg:min-w-[230px] xl:min-w-[270px] lg:max-w-[440px] h-full flex-shrink-0 flex-col min-w-0`}
         >
           <EditorPanel
             text={editorText}
@@ -1040,7 +1040,7 @@ export const App: React.FC = () => {
         <div
           className={`${
             mobileActivePane === 'graph' ? 'flex w-full' : 'hidden'
-          } md:flex flex-1 h-full min-w-0 md:min-w-[320px] relative flex-col`}
+          } lg:flex flex-1 h-full min-w-0 lg:min-w-[300px] relative flex-col`}
         >
           <GraphView
             key={documentSessionId}
@@ -1062,7 +1062,7 @@ export const App: React.FC = () => {
         <div
           className={`${
             mobileActivePane === 'candidates' ? 'flex w-full' : 'hidden'
-          } md:flex md:w-[28%] md:min-w-[260px] md:max-w-[420px] h-full flex-shrink-0 flex-col min-w-0`}
+          } lg:flex lg:w-[27%] lg:min-w-[230px] xl:min-w-[260px] lg:max-w-[400px] h-full flex-shrink-0 flex-col min-w-0`}
         >
           <CandidatePanel
             candidates={indexResult.candidates}
@@ -1071,9 +1071,9 @@ export const App: React.FC = () => {
           />
         </div>
 
-        {/* Mobile Tools Tab (Layers / Timeline / 4-Domain Linter full-height) */}
+        {/* Compact/Portrait Tools Tab (< lg: Layers / Timeline / 4-Domain Linter full-height) */}
         {mobileActivePane === 'tools' && (
-          <div className="md:hidden flex w-full h-full flex-col min-w-0 min-h-0">
+          <div className="lg:hidden flex w-full h-full flex-col min-w-0 min-h-0">
             <BottomPanel
               mobileFullHeight
               timelineMode={timelineMode}
@@ -1110,8 +1110,8 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Desktop Bottom Panel: Layers, Timeline Lens & Linter */}
-      <div className="hidden md:block shrink-0">
+      {/* Desktop Bottom Panel: Layers, Timeline Lens & Linter (lg+) */}
+      <div className="hidden lg:block shrink-0">
         <BottomPanel
           timelineMode={timelineMode}
           onToggleTimelineMode={setTimelineMode}
@@ -1142,10 +1142,10 @@ export const App: React.FC = () => {
         />
       </div>
 
-      {/* Mobile Bottom Navigation Bar (< md) */}
+      {/* Portrait/Half-Screen Bottom Navigation Bar (< lg) */}
       <nav
         aria-label="ワークスペース切替"
-        className="md:hidden h-14 bg-[#15181E] border-t border-[#2A2E38] grid grid-cols-4 shrink-0 z-30 select-none"
+        className="lg:hidden h-14 bg-[#15181E] border-t border-[#2A2E38] grid grid-cols-4 shrink-0 z-30 select-none"
       >
         <button
           type="button"

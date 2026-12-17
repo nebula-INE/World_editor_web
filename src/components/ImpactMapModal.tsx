@@ -22,7 +22,7 @@ import type {
 import type { Event } from '../core/events';
 import type { ForeshadowingItem } from '../core/foreshadowing';
 import type { ParseResult } from '../core/parser';
-import type { AxralStoryV1 } from '../core/story';
+import type { AnyAxralStory } from '../core/story-v2';
 import {
   simulateWhatIfChange,
   type WhatIfScenario,
@@ -36,7 +36,7 @@ interface ImpactMapModalProps {
   initialDiagnosticId?: string | null;
   parseResult: ParseResult;
   events: Event[];
-  story?: AxralStoryV1 | null;
+  story?: AnyAxralStory | null;
   foreshadowingItems?: ForeshadowingItem[];
   allLayers: string[];
   currentTimestamp: number;
@@ -143,41 +143,18 @@ export const ImpactMapModal: React.FC<ImpactMapModalProps> = ({
     <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
       <div className="w-full max-w-6xl h-[92dvh] sm:h-[86vh] bg-[#16181D] border border-[#2B2E36] rounded-xl shadow-2xl flex flex-col overflow-hidden text-gray-200">
         {/* Header */}
-        <div className="px-3.5 sm:px-5 py-2.5 sm:py-3.5 bg-[#181B20] border-b border-[#2B2E36] flex flex-wrap items-center justify-between gap-2 sm:gap-4 shrink-0">
-          <div className="flex items-center space-x-2.5 min-w-0 flex-1">
-            <Network className="w-4 h-4 text-cyan-400 shrink-0" />
-            <div className="min-w-0">
-              <h2 className="text-xs sm:text-sm font-semibold text-white truncate">
-                影響範囲マップ・What-If
-              </h2>
-              <span className="text-[11px] text-gray-400 font-mono tabular-nums block truncate">
-                矛盾 {diagnostics.length}件 · Entities {entities.length} · Events {events.length}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 max-w-full">
-            <div className="flex items-center bg-[#121418] border border-[#2B2E36] rounded-lg p-0.5 text-xs overflow-x-auto no-scrollbar">
-              <button
-                onClick={() => setActiveTab('diagnostic')}
-                className={`px-2.5 sm:px-3 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
-                  activeTab === 'diagnostic'
-                    ? 'bg-[#252A36] text-white'
-                    : 'text-gray-400 hover:text-gray-200'
-                }`}
-              >
-                波及マップ
-              </button>
-              <button
-                onClick={() => setActiveTab('whatif')}
-                className={`px-2.5 sm:px-3 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
-                  activeTab === 'whatif'
-                    ? 'bg-[#252A36] text-cyan-300'
-                    : 'text-gray-400 hover:text-gray-200'
-                }`}
-              >
-                What-If
-              </button>
+        <div className="bg-[#181B20] border-b border-[#2B2E36] shrink-0">
+          <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center space-x-2.5 min-w-0 flex-1">
+              <Network className="w-4 h-4 text-cyan-400 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-semibold text-white truncate">
+                  影響範囲マップ・What-If
+                </h2>
+                <span className="text-[11px] text-gray-400 font-mono tabular-nums block truncate">
+                  矛盾 {diagnostics.length}件 · Entities {entities.length} · Events {events.length}
+                </span>
+              </div>
             </div>
 
             <button
@@ -188,13 +165,38 @@ export const ImpactMapModal: React.FC<ImpactMapModalProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          <div className="px-3.5 sm:px-5 pb-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center bg-[#121418] border border-[#2B2E36] rounded-lg p-0.5 text-xs overflow-x-auto no-scrollbar">
+              <button
+                onClick={() => setActiveTab('diagnostic')}
+                className={`px-3 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
+                  activeTab === 'diagnostic'
+                    ? 'bg-[#252A36] text-white'
+                    : 'text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                波及マップ ({diagnostics.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('whatif')}
+                className={`px-3 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
+                  activeTab === 'whatif'
+                    ? 'bg-[#252A36] text-cyan-300'
+                    : 'text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                What-If シミュレータ
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Body */}
         {activeTab === 'diagnostic' ? (
           <div className="flex-1 flex min-h-0 overflow-hidden">
             {/* Left Sidebar: Contradiction Selector */}
-            <aside className={`${mobileDiagPane === 'list' ? 'flex w-full' : 'hidden'} md:flex md:w-80 md:border-r border-[#2B2E36] bg-[#14161B] flex-col min-h-0 shrink-0`}>
+            <aside className={`${mobileDiagPane === 'list' ? 'flex w-full' : 'hidden'} lg:flex lg:w-80 lg:border-r border-[#2B2E36] bg-[#14161B] flex-col min-h-0 shrink-0`}>
               <div className="px-3.5 py-2.5 border-b border-[#2B2E36] text-xs font-medium text-gray-400">
                 検証対象リスト ({diagnostics.length})
               </div>
@@ -217,7 +219,7 @@ export const ImpactMapModal: React.FC<ImpactMapModalProps> = ({
                           setSelectedDiagId(d.id);
                           setMobileDiagPane('detail');
                         }}
-                        className={`w-full text-left px-3.5 py-3 md:py-2.5 transition-colors ${
+                        className={`w-full text-left px-3.5 py-3 lg:py-2.5 transition-colors ${
                           isSelected ? 'bg-[#1F2430]' : 'hover:bg-[#191C24]'
                         }`}
                       >
@@ -246,11 +248,11 @@ export const ImpactMapModal: React.FC<ImpactMapModalProps> = ({
             </aside>
 
             {/* Right Canvas: 4-Column Blast-Radius Cascade */}
-            <div className={`${mobileDiagPane === 'detail' ? 'flex' : 'hidden'} md:flex flex-1 flex-col overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-6 bg-[#121418] min-w-0`}>
+            <div className={`${mobileDiagPane === 'detail' ? 'flex' : 'hidden'} lg:flex flex-1 flex-col overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-6 bg-[#121418] min-w-0`}>
               <button
                 type="button"
                 onClick={() => setMobileDiagPane('list')}
-                className="md:hidden self-start px-2.5 py-1.5 rounded bg-[#1D212B] border border-[#2F3545] text-xs text-cyan-300 font-medium"
+                className="lg:hidden self-start px-2.5 py-1.5 rounded bg-[#1D212B] border border-[#2F3545] text-xs text-cyan-300 font-medium"
               >
                 ← 検証リストに戻る ({diagnostics.length})
               </button>
@@ -311,7 +313,7 @@ export const ImpactMapModal: React.FC<ImpactMapModalProps> = ({
                   </div>
 
                   {/* 4-Column Dependency Cascade */}
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                     {/* Col 1: Root Entities */}
                     <div className="border border-[#2B2E36] bg-[#16181E] rounded-lg p-3 space-y-2">
                       <div className="text-xs font-semibold text-gray-300 flex items-center justify-between border-b border-[#252832] pb-2">
@@ -480,7 +482,7 @@ export const ImpactMapModal: React.FC<ImpactMapModalProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <div>
                   <label className="block text-gray-400 mb-1">シミュレーション種別</label>
                   <select

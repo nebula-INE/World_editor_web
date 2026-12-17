@@ -14,8 +14,10 @@ import { validateForeshadowing } from './foreshadowing';
 import type { IndexResult } from './indexer';
 import type { Entity, Relation, WorldModel } from './models';
 import type { ParseResult, SecretDeclaration } from './parser';
-import type { AxralStoryV1, StoryBlock, StoryScene } from './story';
+import type { AnyAxralStory } from './story-v2';
 import { WorldState, type WorldStateEngine } from './world_state';
+
+type StoryScene = AnyAxralStory['chapters'][number]['scenes'][number];
 
 export type ContradictionDomain =
   | 'logic_temporal'
@@ -96,7 +98,7 @@ export interface CompilerInput {
   engine: WorldStateEngine;
   events: Event[];
   indexResult?: IndexResult | null;
-  story?: AxralStoryV1 | null;
+  story?: AnyAxralStory | null;
   foreshadowingItems?: ForeshadowingItem[];
 }
 
@@ -225,7 +227,7 @@ export function computeBlastRadius(
   involvedEntityIds: string[],
   model: WorldModel,
   events: Event[],
-  story?: AxralStoryV1 | null,
+  story?: AnyAxralStory | null,
   extraRelationIds: string[] = [],
   extraEventIds: string[] = []
 ): BlastRadiusSummary {

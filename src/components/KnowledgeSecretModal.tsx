@@ -57,15 +57,15 @@ export const KnowledgeSecretModal: React.FC<KnowledgeSecretModalProps> = ({
     <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
       <div className="w-full max-w-4xl max-h-[92dvh] sm:max-h-[84vh] bg-[#16181D] border border-[#2B2E36] rounded-xl shadow-2xl flex flex-col overflow-hidden text-gray-200">
         {/* Header */}
-        <div className="px-3.5 sm:px-5 py-3 bg-[#181B20] border-b border-[#2B2E36] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center space-x-2 min-w-0">
+        <div className="px-3.5 sm:px-5 py-3 bg-[#181B20] border-b border-[#2B2E36] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center space-x-2 min-w-0 flex-1">
             <EyeOff className="w-4 h-4 text-amber-400 shrink-0" />
             <h2 className="text-xs sm:text-sm font-semibold text-white truncate">知識・秘密マトリクス</h2>
           </div>
 
           <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
             <div className="flex items-center space-x-1.5 text-xs bg-[#121418] border border-[#2B2E36] rounded px-2 py-1">
-              <span className="text-gray-400 whitespace-nowrap">時点 t =</span>
+              <span className="text-gray-400 whitespace-nowrap">t =</span>
               <input
                 type="number"
                 value={inspectTs}
@@ -75,7 +75,8 @@ export const KnowledgeSecretModal: React.FC<KnowledgeSecretModalProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-[#252A36]"
+              className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-[#252A36] shrink-0"
+              title="閉じる"
             >
               <X className="w-4 h-4" />
             </button>
@@ -83,14 +84,14 @@ export const KnowledgeSecretModal: React.FC<KnowledgeSecretModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4 sm:space-y-5">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4 sm:space-y-5 min-h-0">
           {/* Add Secret Form */}
           <form onSubmit={handleCreateSecret} className="border border-[#2B2E36] bg-[#181B20] rounded-lg p-3.5 space-y-2.5 text-xs">
             <div className="font-medium text-gray-200 flex items-center space-x-1.5">
               <Lock className="w-3.5 h-3.5 text-amber-400" />
               <span>新しい秘密・真相を登録 (@secret)</span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
               <input
                 type="text"
                 value={newKey}
@@ -186,6 +187,17 @@ export const KnowledgeSecretModal: React.FC<KnowledgeSecretModalProps> = ({
               </table>
             </div>
           )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-3.5 sm:px-5 py-2.5 bg-[#181B20] border-t border-[#2B2E36] flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 rounded-lg bg-[#252A36] hover:bg-[#313847] text-xs font-medium text-gray-200 transition-colors"
+          >
+            閉じる
+          </button>
         </div>
       </div>
     </div>

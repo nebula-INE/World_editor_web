@@ -19,7 +19,7 @@ import {
   SearchCategory
 } from '../core/semantic-search';
 import type { WorldModel } from '../core/models';
-import type { AxralStoryV1 } from '../core/story';
+import type { AnyAxralStory } from '../core/story-v2';
 import type { ForeshadowingItem } from '../core/foreshadowing';
 import type { Event as WorldEvent } from '../core/events';
 import { getLayerColor } from '../core/layers';
@@ -28,7 +28,7 @@ interface SemanticSearchModalProps {
   isOpen: boolean;
   onClose: () => void;
   worldModel: WorldModel;
-  story?: AxralStoryV1 | null;
+  story?: AnyAxralStory | null;
   foreshadowingItems?: ForeshadowingItem[];
   events?: WorldEvent[];
   onJumpToLine?: (line: number) => void;
@@ -204,10 +204,10 @@ export const SemanticSearchModal: React.FC<SemanticSearchModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-6 sm:pt-16 md:pt-24 px-2.5 sm:px-4 animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-4 sm:pt-10 lg:pt-16 px-2.5 sm:px-4 animate-in fade-in duration-150">
       <div
         onKeyDown={handleKeyDown}
-        className="w-full max-w-2xl max-h-[88dvh] bg-neutral-900 border border-neutral-700/80 rounded-xl shadow-2xl flex flex-col overflow-hidden text-neutral-100"
+        className="w-full max-w-2xl max-h-[90dvh] bg-neutral-900 border border-neutral-700/80 rounded-xl shadow-2xl flex flex-col overflow-hidden text-neutral-100"
       >
         {/* Search Input Bar */}
         <div className="flex items-center px-3 sm:px-4 py-2.5 sm:py-3 border-b border-neutral-800 bg-neutral-950/80 gap-2 sm:gap-3 shrink-0">
@@ -270,7 +270,7 @@ export const SemanticSearchModal: React.FC<SemanticSearchModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="flex-1 min-h-0 max-h-96 overflow-y-auto p-2 space-y-1">
+        <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
           {results.length === 0 ? (
             <div className="py-12 text-center text-xs text-neutral-500">
               一致する設定・シーン・伏線が見つかりませんでした。
@@ -334,12 +334,12 @@ export const SemanticSearchModal: React.FC<SemanticSearchModalProps> = ({
         </div>
 
         {/* Footer shortcuts */}
-        <div className="px-4 py-2 border-t border-neutral-800/80 bg-neutral-950/60 flex items-center justify-between text-[11px] text-neutral-400">
-          <div className="flex items-center gap-4">
+        <div className="px-4 py-2 border-t border-neutral-800/80 bg-neutral-950/60 flex items-center justify-between gap-2 text-[11px] text-neutral-400 shrink-0">
+          <div className="hidden sm:flex items-center gap-4">
             <span>↑↓ 選択移動</span>
             <span>Enter 決定ジャンプ</span>
           </div>
-          <div>{results.length} 件一致</div>
+          <div className="ml-auto sm:ml-0">{results.length} 件一致</div>
         </div>
       </div>
     </div>

@@ -138,50 +138,51 @@ export const RelationshipGraphModal: React.FC<RelationshipGraphModalProps> = ({
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 md:p-6 animate-in fade-in duration-150">
       <div className="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-6xl h-[92dvh] sm:h-[88vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Top Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/60 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Share2 className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex flex-wrap items-center gap-x-2">
+        <div className="border-b border-neutral-800 bg-neutral-950/60 shrink-0">
+          <div className="flex items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 sm:py-3">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <Share2 className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
+              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex items-center gap-x-2 min-w-0">
                 <span className="truncate">人物・勢力ダイナミック相関図</span>
-                <span className="text-xs text-neutral-400 font-normal font-mono tabular-nums">
+                <span className="text-xs text-neutral-400 font-normal font-mono tabular-nums shrink-0">
                   · t={activeTime}
                 </span>
               </h2>
             </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors shrink-0"
+              title="閉じる"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
-          {/* Quick Filters */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:flex-initial">
+          {/* Quick Filters Row */}
+          <div className="flex flex-wrap items-center gap-2 px-3.5 sm:px-6 pb-2.5">
+            <div className="relative flex-1 min-w-[160px] sm:max-w-xs">
               <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="人物・勢力を検索..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-neutral-950 border border-neutral-800 rounded-md pl-8 pr-3 py-1.5 sm:py-1 text-xs text-neutral-200 outline-none focus:border-cyan-500 w-full sm:w-44"
+                className="bg-neutral-950 border border-neutral-800 rounded-md pl-8 pr-3 py-1.5 text-xs text-neutral-200 outline-none focus:border-cyan-500 w-full"
               />
             </div>
 
             <select
               value={layerFilter}
               onChange={(e) => setLayerFilter(e.target.value)}
-              className="bg-neutral-950 border border-neutral-800 rounded-md px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs text-neutral-300 outline-none focus:border-cyan-500 shrink-0"
+              className="bg-neutral-950 border border-neutral-800 rounded-md px-2.5 py-1.5 text-xs text-neutral-300 outline-none focus:border-cyan-500 shrink-0"
             >
               <option value="all">全レイヤー</option>
               {allLayers.map(l => (
                 <option key={l} value={l}>{l}</option>
               ))}
             </select>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors shrink-0"
-            >
-              <X className="w-5 h-5" />
-            </button>
           </div>
         </div>
 
@@ -458,7 +459,14 @@ export const RelationshipGraphModal: React.FC<RelationshipGraphModalProps> = ({
           </div>
 
           {/* Side Inspector Panel */}
-          <div className={`${mobilePane === 'inspector' ? 'flex w-full' : 'hidden'} lg:flex lg:w-80 lg:border-l border-neutral-800 bg-neutral-900/95 flex-col p-4 sm:p-5 overflow-y-auto shrink-0`}>
+          <div className={`${mobilePane === 'inspector' ? 'flex w-full' : 'hidden'} lg:flex lg:w-80 lg:border-l border-neutral-800 bg-neutral-900/95 flex-col p-4 sm:p-5 overflow-y-auto shrink-0 min-h-0`}>
+            <button
+              type="button"
+              onClick={() => setMobilePane('graph')}
+              className="lg:hidden self-start mb-3 px-2.5 py-1.5 rounded bg-neutral-800 border border-neutral-700 text-xs text-cyan-300 font-medium"
+            >
+              ← 相関図に戻る
+            </button>
             {selectedEntity ? (
               <div className="space-y-5">
                 {/* Header */}

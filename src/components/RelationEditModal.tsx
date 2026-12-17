@@ -39,14 +39,15 @@ export const RelationEditModal: React.FC<RelationEditModalProps> = ({
     <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-2.5 sm:p-4">
       <div className="bg-[#1C2028] border border-[#2F3440] rounded-xl w-full max-w-md max-h-[92dvh] overflow-y-auto shadow-2xl animate-fadeIn">
         {/* Modal Header */}
-        <div className="px-4 py-3 bg-[#15171C] border-b border-[#2F3440] flex items-center justify-between">
-          <div className="flex items-center space-x-2 text-sm font-semibold text-gray-100">
-            <Edit3 className="w-4 h-4 text-indigo-400" />
-            <span>Relationを編集 (§10.2 Patch-style Sync)</span>
+        <div className="px-4 py-3 bg-[#15171C] border-b border-[#2F3440] flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 text-sm font-semibold text-gray-100 min-w-0 flex-1">
+            <Edit3 className="w-4 h-4 text-indigo-400 shrink-0" />
+            <span className="truncate">Relationを編集 (§10.2 Patch-style Sync)</span>
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-200 p-1 rounded hover:bg-[#252A36]"
+            className="text-gray-400 hover:text-gray-200 p-1 rounded hover:bg-[#252A36] shrink-0"
+            title="閉じる"
           >
             <X className="w-4 h-4" />
           </button>

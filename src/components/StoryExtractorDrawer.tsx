@@ -62,16 +62,16 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-150">
       <div className="w-full max-w-xl bg-neutral-900 border-l border-neutral-800 h-full flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/80 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-neutral-800 bg-neutral-950/80 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex flex-wrap items-center gap-1.5">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm sm:text-base font-semibold text-neutral-100 flex items-center gap-1.5 min-w-0">
                 <span className="truncate">本文から世界設定を自動抽出</span>
-                <span className="text-xs font-normal text-emerald-400 font-mono tabular-nums whitespace-nowrap">
-                  ({uncommittedEntities.length + uncommittedRelations.length}件未登録)
+                <span className="text-xs font-normal text-emerald-400 font-mono tabular-nums whitespace-nowrap shrink-0">
+                  ({uncommittedEntities.length + uncommittedRelations.length}件)
                 </span>
               </h2>
               <p className="text-xs text-neutral-400 truncate">
@@ -83,6 +83,7 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
             type="button"
             onClick={onClose}
             className="p-2 sm:p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md transition-colors shrink-0"
+            title="閉じる"
           >
             <X className="w-5 h-5" />
           </button>
@@ -133,7 +134,7 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
         </div>
 
         {/* Content list */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
           {activeTab === 'entities' && (
             <>
               {uncommittedEntities.length === 0 ? (
@@ -248,6 +249,17 @@ export const StoryExtractorDrawer: React.FC<StoryExtractorDrawerProps> = ({
               )}
             </>
           )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-4 sm:px-6 py-2.5 border-t border-neutral-800 bg-neutral-950/80 flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-xs font-medium text-neutral-200 transition-colors"
+          >
+            閉じる
+          </button>
         </div>
       </div>
     </div>

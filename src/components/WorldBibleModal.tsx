@@ -19,7 +19,7 @@ import {
 import type { WorldModel } from '../core/models';
 import type { WorldState } from '../core/world_state';
 import type { Event as WorldEvent } from '../core/events';
-import type { AxralStoryV1 } from '../core/story';
+import type { AnyAxralStory } from '../core/story-v2';
 import {
   buildWorldBibleData,
   generateWorldBibleMarkdown,
@@ -31,7 +31,7 @@ import { getLayerColor } from '../core/layers';
 
 interface WorldBibleModalProps {
   worldModel: WorldModel | WorldState;
-  story?: AxralStoryV1 | null;
+  story?: AnyAxralStory | null;
   events?: WorldEvent[];
   allLayers?: string[];
   onClose: () => void;
@@ -111,26 +111,36 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
       <div className="bg-[#11151f] border border-slate-700/80 rounded-xl shadow-2xl w-full max-w-5xl max-h-[92dvh] flex flex-col overflow-hidden text-slate-100">
         
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-slate-800 bg-[#151a26] shrink-0">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <div className="p-1.5 sm:p-2 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
-              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+        <div className="border-b border-slate-800 bg-[#151a26] shrink-0">
+          <div className="flex items-center justify-between gap-2.5 px-3.5 sm:px-6 py-2.5 sm:py-3.5">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+              <div className="p-1.5 sm:p-2 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
+                <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-slate-100 truncate">
+                  世界設定資料集 (World Bible)
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-400 truncate">
+                  『{bibleData.title}』の統合事典
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-lg font-bold text-slate-100 truncate">
-                世界設定資料集 (World Bible)
-              </h2>
-              <p className="text-[11px] sm:text-xs text-slate-400 truncate">
-                『{bibleData.title}』の統合事典
-              </p>
-            </div>
+
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors shrink-0"
+              title="閉じる"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
-          {/* Action buttons */}
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Export Action Strip */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 px-3.5 sm:px-6 pb-2.5">
             <button
               onClick={handleCopyMarkdown}
-              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
               title="Markdown形式でクリップボードにコピー"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -139,7 +149,7 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
 
             <button
               onClick={handleDownloadMarkdown}
-              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
               title="Markdownファイル (.md) をダウンロード"
             >
               <Download className="w-3.5 h-3.5" />
@@ -148,7 +158,7 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
 
             <button
               onClick={handleDownloadHtml}
-              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white flex items-center gap-1.5 transition-colors shadow-sm whitespace-nowrap"
+              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white flex items-center gap-1.5 transition-colors shadow-sm whitespace-nowrap"
               title="単体閲覧用HTMLファイル (.html) を保存"
             >
               <FileCode className="w-3.5 h-3.5" />
@@ -157,26 +167,19 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
 
             <button
               onClick={handlePrint}
-              className="hidden sm:flex px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="hidden sm:flex px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 items-center gap-1.5 transition-colors whitespace-nowrap"
               title="ブラウザ印刷およびPDF保存"
             >
               <Printer className="w-3.5 h-3.5" />
               印刷 / PDF
             </button>
-
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
           </div>
         </div>
 
         {/* Search & Statistics Bar */}
-        <div className="px-3.5 sm:px-6 py-2.5 sm:py-3 border-b border-slate-800 bg-[#131722] flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 shrink-0">
-          <div className="relative flex-1 min-w-0 sm:min-w-[240px] max-w-md w-full sm:w-auto">
-            <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+        <div className="px-3.5 sm:px-6 py-2 sm:py-2.5 border-b border-slate-800 bg-[#131722] flex flex-wrap items-center justify-between gap-2 sm:gap-4 shrink-0">
+          <div className="relative flex-1 min-w-[160px] max-w-md w-full sm:w-auto">
+            <Search className="w-4 h-4 absolute left-3 top-2 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
@@ -187,7 +190,7 @@ export const WorldBibleModal: React.FC<WorldBibleModalProps> = ({
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-2.5 text-slate-500 hover:text-slate-300"
+                className="absolute right-2.5 top-2 text-slate-500 hover:text-slate-300"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

@@ -68,13 +68,14 @@ export const ConflictModal: React.FC<ConflictModalProps> = ({
           <button
             onClick={onClose}
             className="text-gray-400 hover:text-gray-200 p-1 rounded hover:bg-[#252A36] shrink-0"
+            title="閉じる"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 text-xs text-gray-200 overflow-y-auto">
+        <div className="p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 text-xs text-gray-200 overflow-y-auto flex-1 min-h-0">
           {/* Conflict list / pagination */}
           <div className="flex flex-wrap items-center justify-between gap-1.5 bg-[#14161B] p-2.5 rounded-lg border border-[#2B2E36]">
             <div className="font-mono text-gray-300 font-semibold break-all">

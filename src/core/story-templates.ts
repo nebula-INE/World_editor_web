@@ -1,4 +1,5 @@
-import type { AxralStoryV1, WorkKind, StoryBlockType } from './story';
+import type { AxralStoryV1, WorkKind } from './story';
+import type { AxralStoryV2 } from './story-v2';
 
 export interface StoryTemplateOption {
   id: string;
@@ -8,6 +9,16 @@ export interface StoryTemplateOption {
   badge: string;
   description: string;
   create: (title?: string) => AxralStoryV1;
+}
+
+export interface StoryV2TemplateOption {
+  id: string;
+  name: string;
+  genre: string;
+  kind: WorkKind;
+  badge: string;
+  description: string;
+  create: (title?: string) => AxralStoryV2;
 }
 
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `axral-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -375,4 +386,285 @@ export const STORY_TEMPLATES: StoryTemplateOption[] = [
       ]
     })
   }
+];
+
+export const STORY_V2_TEMPLATES: StoryV2TemplateOption[] = [
+  {
+    id: 'interactive_vn_v2',
+    name: 'インタラクティブ・ノベル分岐（Interactive v2）',
+    genre: 'ビジュアルノベル / ADV',
+    kind: 'game_scenario',
+    badge: 'v2 分岐対応',
+    description:
+      'Entry Scene・フラグ判定・Effect・複数エンディング・演出キュー（背景/立ち絵/トランジション）が最初から組まれた対話型シナリオ構成です。',
+    create: (title = '星図の分岐点') => {
+      const workId = uid();
+      const ch1 = uid();
+      const sGate = uid();
+      const sVault = uid();
+      const sCourtyard = uid();
+      const endTruth = uid();
+      const endDawn = uid();
+
+      return {
+        format: 'axral-story',
+        schema_version: 2,
+        work_id: workId,
+        title,
+        kind: 'game_scenario',
+        entry_scene_id: sGate,
+        flags: [
+          {
+            id: 'has_key',
+            name: '銀の鍵を所持',
+            type: 'boolean',
+            initial_value: false,
+            scope: 'session',
+            description: '封印扉を開くための遺物フラグ',
+          },
+          {
+            id: 'trust_bob',
+            name: 'Bobの信頼度',
+            type: 'number',
+            initial_value: 0,
+            scope: 'session',
+            description: 'Bobへの協力度合い',
+          },
+        ],
+        chapters: [
+          {
+            id: ch1,
+            title: '第1章：境界の扉',
+            order: 0,
+            scenes: [
+              {
+                id: sGate,
+                title: '封印門の前',
+                order: 0,
+                blocks: [
+                  {
+                    id: uid(),
+                    type: 'transition',
+                    order: 0,
+                    text: 'フェードイン',
+                    cue: { transition: { style: 'fade', duration_ms: 450 } },
+                  },
+                  {
+                    id: uid(),
+                    type: 'narration',
+                    order: 1,
+                    text: '霧深い星見の塔の前。足元には微かに光を帯びた銀の鍵が落ちている。',
+                  },
+                  {
+                    id: uid(),
+                    type: 'dialogue',
+                    order: 2,
+                    character_id: 'Alice',
+                    speaker_name: 'Alice',
+                    expression: '決意',
+                    text: '「ここから先が、すべての記録が眠る保管庫ね」',
+                  },
+                ],
+              },
+              {
+                id: sVault,
+                title: '禁断の記録庫',
+                order: 1,
+                blocks: [
+                  {
+                    id: uid(),
+                    type: 'direction',
+                    order: 0,
+                    text: '〇 地下記録庫（深夜）\n古びた書架の奥に、光る星図盤が浮かび上がっている。',
+                  },
+                  {
+                    id: uid(),
+                    type: 'dialogue',
+                    order: 1,
+                    character_id: 'Bob',
+                    speaker_name: 'Bob',
+                    expression: '驚き',
+                    text: '「本当に鍵が開いたのか……！ それなら真実を見る資格があるな」',
+                  },
+                ],
+              },
+              {
+                id: sCourtyard,
+                title: '中庭への迂回路',
+                order: 2,
+                blocks: [
+                  {
+                    id: uid(),
+                    type: 'narration',
+                    order: 0,
+                    text: '鍵を持たずに回廊へ回ると、夜明けの鐘が静かに鳴り響いた。',
+                  },
+                  {
+                    id: uid(),
+                    type: 'dialogue',
+                    order: 1,
+                    character_id: 'Bob',
+                    speaker_name: 'Bob',
+                    text: '「無理に扉をこじ開けなくて正解だったかもしれないな」',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        choices: [
+          {
+            id: uid(),
+            scene_id: sGate,
+            label: '銀の鍵を拾って記録庫へ向かう',
+            order: 0,
+            target_type: 'scene',
+            target_id: sVault,
+            effects: [
+              { op: 'set', flag_id: 'has_key', value: true },
+              { op: 'increment', flag_id: 'trust_bob', amount: 1 },
+            ],
+          },
+          {
+            id: uid(),
+            scene_id: sGate,
+            label: '鍵には触れず中庭へ迂回する',
+            order: 1,
+            target_type: 'scene',
+            target_id: sCourtyard,
+          },
+          {
+            id: uid(),
+            scene_id: sVault,
+            label: '銀の鍵で星図盤の封印を解く',
+            order: 0,
+            target_type: 'ending',
+            target_id: endTruth,
+            condition: { op: 'eq', flag_id: 'has_key', value: true },
+            disabled_behavior: 'disable',
+            disabled_reason: '銀の鍵が必要です',
+          },
+          {
+            id: uid(),
+            scene_id: sVault,
+            label: '記録庫を離れて夜明けを待つ',
+            order: 1,
+            target_type: 'ending',
+            target_id: endDawn,
+          },
+          {
+            id: uid(),
+            scene_id: sCourtyard,
+            label: '塔を後にして帰路につく',
+            order: 0,
+            target_type: 'ending',
+            target_id: endDawn,
+          },
+        ],
+        endings: [
+          {
+            id: endTruth,
+            title: 'TRUE END：星図の継承者',
+            summary: '銀の鍵によって封じられた世界記録を解放し、二人は新たな真実へ辿り着いた。',
+            route_id: 'route_truth',
+            blocks: [
+              {
+                id: uid(),
+                type: 'narration',
+                order: 0,
+                text: '星図盤がまばゆい光を放ち、世界の裏側に隠されていた歴史が目の前に広がっていく。',
+              },
+            ],
+          },
+          {
+            id: endDawn,
+            title: 'NORMAL END：静かな夜明け',
+            summary: '禁断の秘密には触れず、穏やかな朝を迎えた結末。',
+            route_id: 'route_dawn',
+            blocks: [
+              {
+                id: uid(),
+                type: 'narration',
+                order: 0,
+                text: '東の空が白み始め、長い夜は静かに幕を下ろした。',
+              },
+            ],
+          },
+        ],
+        assets: [],
+        scenario_layout: {
+          node_positions: {
+            [sGate]: { x: 100, y: 180 },
+            [sVault]: { x: 430, y: 90 },
+            [sCourtyard]: { x: 430, y: 290 },
+            [endTruth]: { x: 770, y: 70 },
+            [endDawn]: { x: 770, y: 260 },
+          },
+        },
+      };
+    },
+  },
+  {
+    id: 'blank_v2',
+    name: '白紙から作成（Interactive v2）',
+    genre: '自由分岐シナリオ',
+    kind: 'game_scenario',
+    badge: 'v2 白紙',
+    description: '1シーン＋1エンディングから始める軽量なInteractive Story v2テンプレートです。',
+    create: (title = '無題の分岐シナリオ') => {
+      const s1 = uid();
+      const end1 = uid();
+      return {
+        format: 'axral-story',
+        schema_version: 2,
+        work_id: uid(),
+        title,
+        kind: 'game_scenario',
+        entry_scene_id: s1,
+        flags: [],
+        chapters: [
+          {
+            id: uid(),
+            title: '第1章',
+            order: 0,
+            scenes: [
+              {
+                id: s1,
+                title: '開始シーン',
+                order: 0,
+                blocks: [
+                  { id: uid(), type: 'narration', order: 0, text: '物語の始まりをここに入力してください。' },
+                ],
+              },
+            ],
+          },
+        ],
+        choices: [
+          {
+            id: uid(),
+            scene_id: s1,
+            label: 'エンディングへ進む',
+            order: 0,
+            target_type: 'ending',
+            target_id: end1,
+          },
+        ],
+        endings: [
+          {
+            id: end1,
+            title: 'エンディング',
+            summary: '初期エンディング',
+            blocks: [],
+          },
+        ],
+        assets: [],
+        scenario_layout: {
+          node_positions: {
+            [s1]: { x: 140, y: 160 },
+            [end1]: { x: 480, y: 160 },
+          },
+        },
+      };
+    },
+  },
 ];

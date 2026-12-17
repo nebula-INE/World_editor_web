@@ -3,7 +3,7 @@
  * Analyzes story blocks, dialogues, and stage directions to detect new entities and inferred relationships,
  * allowing writers to reverse-engineer their world model directly from prose.
  */
-import type { AxralStoryV1, StoryBlock } from './story';
+import type { AnyAxralStory } from './story-v2';
 import type { WorldModel } from './models';
 
 export interface ExtractedEntityCandidate {
@@ -49,7 +49,7 @@ const RELATION_PATTERNS: { regex: RegExp; relType: string }[] = [
 ];
 
 export function extractWorldCandidatesFromStory(
-  story: AxralStoryV1,
+  story: AnyAxralStory,
   worldModel: WorldModel
 ): StoryExtractionReport {
   const existingNames = new Set<string>();

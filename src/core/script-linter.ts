@@ -13,7 +13,7 @@ import {
 import type { Event } from './events';
 import type { Entity, WorldModel } from './models';
 import type { ParseResult } from './parser';
-import type { AxralStoryV1 } from './story';
+import type { AnyAxralStory } from './story-v2';
 import { WorldState, WorldStateEngine } from './world_state';
 
 export interface ScriptLintIssue {
@@ -62,7 +62,7 @@ export function findEntityByNameOrAlias(
 }
 
 export interface LintScriptOptions {
-  story: AxralStoryV1;
+  story: AnyAxralStory;
   worldModel: WorldModel | WorldState;
   engine?: WorldStateEngine | null;
   parseResult?: ParseResult | null;

@@ -1,7 +1,7 @@
 /**
  * Foreshadowing & Plot Flag Tracking Engine for Axral Story
  */
-import type { AxralStoryV1 } from './story';
+import type { AnyAxralStory } from './story-v2';
 
 export type ForeshadowingStatus = 'open' | 'hinted' | 'resolved';
 export type ForeshadowingImportance = 'major' | 'minor' | 'clue';
@@ -73,7 +73,7 @@ export const DEFAULT_FORESHADOWING_ITEMS: ForeshadowingItem[] = [
   }
 ];
 
-export function getStorySceneMap(story: AxralStoryV1): Map<string, { title: string; globalIndex: number; chapterTitle: string }> {
+export function getStorySceneMap(story: AnyAxralStory): Map<string, { title: string; globalIndex: number; chapterTitle: string }> {
   const map = new Map<string, { title: string; globalIndex: number; chapterTitle: string }>();
   let idx = 0;
   for (const ch of story.chapters) {
@@ -90,7 +90,7 @@ export function getStorySceneMap(story: AxralStoryV1): Map<string, { title: stri
 
 export function validateForeshadowing(
   items: ForeshadowingItem[],
-  story: AxralStoryV1
+  story: AnyAxralStory
 ): ForeshadowingFinding[] {
   const sceneMap = getStorySceneMap(story);
   const totalScenes = sceneMap.size;

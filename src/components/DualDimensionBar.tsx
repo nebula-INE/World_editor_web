@@ -95,8 +95,8 @@ export const DualDimensionBar: React.FC<DualDimensionBarProps> = ({
 
   return (
     <div className="bg-[#15171C] border-b border-[#262932] text-xs select-none shadow-sm z-20 shrink-0">
-      {/* Mobile Compact Summary Toggle Bar (< md) */}
-      <div className="md:hidden px-3 h-10 flex items-center justify-between gap-2">
+      {/* Compact Summary Toggle Bar (< lg) */}
+      <div className="lg:hidden px-3 h-10 flex items-center justify-between gap-2">
         <button
           type="button"
           data-testid="mobile-dimension-toggle"
@@ -138,11 +138,11 @@ export const DualDimensionBar: React.FC<DualDimensionBarProps> = ({
         </div>
       </div>
 
-      {/* Full Dual Dimension Controls (Always shown on md+, collapsible on < md) */}
+      {/* Full Dual Dimension Controls (Always shown on lg+, collapsible on < lg) */}
       <div
         className={`${
           mobileExpanded ? 'flex border-t border-[#23262F] max-h-[42dvh] overflow-y-auto' : 'hidden'
-        } md:flex px-3 py-2 md:py-1.5 flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2.5 md:gap-3`}
+        } lg:flex px-3 py-2 lg:py-1.5 flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-2.5 lg:gap-3`}
       >
         {/* ========================================================= */}
         {/* Axis A: 所属レイヤー (Layer Dimension)                     */}

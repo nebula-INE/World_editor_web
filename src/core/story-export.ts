@@ -1,4 +1,4 @@
-import { AxralStoryV1 } from './story';
+import type { AnyAxralStory } from './story-v2';
 
 /**
  * Japanese standard screenplay format (日本標準脚本形式)
@@ -7,7 +7,7 @@ import { AxralStoryV1 } from './story';
  * - セリフ: 話者名「セリフ本文」
  * - 演出: （SE / BGM指示）
  */
-export function formatAsStandardScreenplay(story: AxralStoryV1): string {
+export function formatAsStandardScreenplay(story: AnyAxralStory): string {
   const lines: string[] = [];
 
   // Title header
@@ -86,7 +86,7 @@ export function formatAsStandardScreenplay(story: AxralStoryV1): string {
  * - 段落頭1字下げ
  * - かぎ括弧付きセリフは字下げなし
  */
-export function formatAsNovelText(story: AxralStoryV1): string {
+export function formatAsNovelText(story: AnyAxralStory): string {
   const lines: string[] = [];
 
   lines.push(story.title || '無題');
@@ -136,7 +136,7 @@ export function formatAsNovelText(story: AxralStoryV1): string {
 /**
  * CSV Export for game scenarios, voice script recording sheets, and murder mysteries.
  */
-export function exportStoryAsCsv(story: AxralStoryV1): string {
+export function exportStoryAsCsv(story: AnyAxralStory): string {
   const headers = ['Chapter', 'Scene', 'Order', 'Type', 'Character', 'Text', 'Timestamp'];
   const rows: string[][] = [headers];
 

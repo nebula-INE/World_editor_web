@@ -353,7 +353,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   }, [highlightedLine]);
 
   return (
-    <div className="h-full flex flex-col bg-[#16181D] md:border-r border-[#2B2E36] overflow-hidden min-w-0">
+    <div className="h-full flex flex-col bg-[#16181D] lg:border-r border-[#2B2E36] overflow-hidden min-w-0">
       {/* Editor Header */}
       <div className="h-9 px-2.5 sm:px-3 bg-[#1A1D23] border-b border-[#2B2E36] flex items-center justify-between gap-2 text-xs text-gray-300 select-none shrink-0">
         <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
