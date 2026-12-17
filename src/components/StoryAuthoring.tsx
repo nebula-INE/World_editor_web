@@ -48,7 +48,9 @@ import {
   Play,
   ArrowUpRight,
   Package,
-  Globe
+  Globe,
+  Archive,
+  ShieldCheck
 } from 'lucide-react';
 import { getLayerColor } from '../core/layers';
 import { getPovColor } from '../core/pov';
@@ -56,6 +58,7 @@ import { SceneCorkboard } from './SceneCorkboard';
 import { ScenarioGraphView } from './ScenarioGraphView';
 import { StoryPreviewPlayer } from './StoryPreviewPlayer';
 import { AssetManagerModal } from './AssetManagerModal';
+import { MigrationBackupModal } from './MigrationBackupModal';
 import { RelationshipGraphModal } from './RelationshipGraphModal';
 import { ForeshadowingDrawer } from './ForeshadowingDrawer';
 import { EntityHoverCard } from './EntityHoverCard';
@@ -72,6 +75,7 @@ import {
 import {
   WORK_KINDS,
   STORY_BLOCK_TYPES,
+  type AxralStoryV1,
   type WorkKind,
 } from '../core/story';
 import {
@@ -107,10 +111,12 @@ import {
 } from '../core/story-v2-editing';
 import {
   isAnyStoryFilename,
+  isStoryPackageFilename,
   parseAnyStoryFileText,
   serializeAnyStoryFile,
   storyFilenameForVersion,
   STORY_FILE_SUFFIX,
+  STORY_PACKAGE_SUFFIX,
   STORY_V2_FILE_SUFFIX,
 } from '../core/story-file';
 import {
@@ -132,8 +138,28 @@ import {
 } from '../core/story-export';
 import { lintScriptConsistency, type ScriptLintIssue } from '../core/script-linter';
 import { validateScenario, type ScenarioIssue } from '../core/scenario-validator';
-import { blobToDataUrl, listAssetBlobIds, loadAllAssetBlobs } from '../core/story-assets';
+import {
+  blobToDataUrl,
+  listAssetBlobIds,
+  loadAllAssetBlobs,
+  restoreAssetBlobs,
+} from '../core/story-assets';
 import { buildOfflineZipBundle, generateStandalonePlayerHtml } from '../core/story-bundle-export';
+import {
+  createV1BackupRecord,
+  deleteV1BackupRecord,
+  listV1Backups,
+  markV1BackupDownloaded,
+  restoreStoryFromV1Backup,
+  saveV1BackupRecord,
+  type StoryV1BackupRecord,
+} from '../core/story-backup';
+import {
+  buildProjectPackageZip,
+  parseProjectPackageZip,
+  type ParsedProjectPackage,
+} from '../core/story-package';
+import type { AxralProjectV1 } from '../core/project';
 import type { ContradictionDomain, QuickFixAction } from '../core/contradiction-compiler';
 import { executeQuickFix } from '../core/quick-fixes';
 import { ScriptAnalyticsModal } from './ScriptAnalyticsModal';
@@ -165,6 +191,9 @@ interface StoryAuthoringProps {
   onAddEntityToWorld?: (entityName: string, layer?: string) => void;
   onAddRelationToWorld?: (source: string, target: string, relType: string) => void;
   onAddBatchCodex?: (codexText: string) => void;
+  getWorldProjectSnapshot?: () => AxralProjectV1;
+  onRestoreWorldProject?: (project: AxralProjectV1) => void;
+  onRestoreForeshadowing?: (items: ForeshadowingItem[]) => void;
 }
 
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `axral-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -204,7 +233,10 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
   onOpenImpactMap,
   onAddEntityToWorld,
   onAddRelationToWorld,
-  onAddBatchCodex
+  onAddBatchCodex,
+  getWorldProjectSnapshot,
+  onRestoreWorldProject,
+  onRestoreForeshadowing
 }) => {
   // Story State: Default with externalStory, localStorage, or 3-act template
   const [story, setStory] = useState<AnyAxralStory>(() => {
@@ -310,6 +342,13 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
   const [isSemanticSearchOpen, setIsSemanticSearchOpen] = useState(false);
   const [isExtractorOpen, setIsExtractorOpen] = useState(false);
   const [storedAssetIds, setStoredAssetIds] = useState<Set<string>>(new Set());
+
+  // v1 -> v2 Migration Backup Vault & Package Export/Import state
+  const [migrationModalMode, setMigrationModalMode] = useState<'confirm' | 'backups' | null>(null);
+  const [pendingMigrationView, setPendingMigrationView] = useState<'graph' | 'preview' | null>(null);
+  const [v1Backups, setV1Backups] = useState<StoryV1BackupRecord[]>(() => listV1Backups());
+  const [includeWorldInPackage, setIncludeWorldInPackage] = useState<boolean>(true);
+  const [pendingWorldPackageRestore, setPendingWorldPackageRestore] = useState<ParsedProjectPackage | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -521,24 +560,85 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
       if (openMode) setViewMode(openMode);
       return;
     }
+    setPendingMigrationView(openMode ?? null);
+    setMigrationModalMode('confirm');
+  };
+
+  const handleExecuteVerifiedMigration = ({ autoDownloadBackup }: { autoDownloadBackup: boolean }) => {
+    if (isStoryV2(story)) {
+      setMigrationModalMode(null);
+      return;
+    }
     const res = migrateStoryV1ToV2(story);
     if (!res.ok) {
       setStatusMessage(res.error);
+      setMigrationModalMode(null);
       return;
     }
+
+    const backupRecord = createV1BackupRecord(res.backupV1Json, {
+      downloaded: autoDownloadBackup,
+    });
+    const nextBackups = saveV1BackupRecord(backupRecord);
+    setV1Backups(nextBackups);
+
+    if (autoDownloadBackup) {
+      triggerFileDownload(
+        backupRecord.filename,
+        res.backupV1Json,
+        'application/json;charset=utf-8'
+      );
+    }
+
     setStory(res.storyV2);
     localStorage.setItem('axral_active_story', JSON.stringify(res.storyV2));
     onStoryChange?.(res.storyV2);
     setStoryHistory(prev => [...prev.slice(0, historyIndex + 1), res.storyV2]);
     setHistoryIndex(prev => prev + 1);
-    if (openMode) setViewMode(openMode);
+
+    const targetView = pendingMigrationView;
+    setMigrationModalMode(null);
+    setPendingMigrationView(null);
+    if (targetView) setViewMode(targetView);
+
     setStatusMessage(
-      `Interactive Story v2 へ変換しました（元の v1 データは保持され、保存時は ${STORY_V2_FILE_SUFFIX} で新規保存されます）。`
+      autoDownloadBackup
+        ? `v1バックアップ（${backupRecord.filename}）を保存・履歴退避し、Interactive Story v2 へ移行しました。`
+        : `v1バックアップをアプリ内履歴へ退避し、Interactive Story v2 へ移行しました（元のファイルは ${STORY_V2_FILE_SUFFIX} と分離されます）。`
     );
   };
 
+  const handleDownloadV1Backup = (record: StoryV1BackupRecord) => {
+    triggerFileDownload(
+      record.filename,
+      record.story_v1_json,
+      'application/json;charset=utf-8'
+    );
+    setV1Backups(markV1BackupDownloaded(record.id));
+    setStatusMessage(`v1 バックアップファイル（${record.filename}）を書き出しました。`);
+  };
+
+  const handleRestoreV1Backup = (record: StoryV1BackupRecord) => {
+    if (!handleConfirmDiscard(`v1バックアップ「${record.title}」の復元`)) return;
+    try {
+      const restored = restoreStoryFromV1Backup(record);
+      applyLoadedStory(
+        restored,
+        `v1 バックアップ「${record.title}」を復元しました。`,
+        true
+      );
+      setMigrationModalMode(null);
+    } catch (e) {
+      setStatusMessage(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleDeleteV1Backup = (backupId: string) => {
+    setV1Backups(deleteV1BackupRecord(backupId));
+  };
+
   const handleOpenFile = () => {
-    if (handleConfirmDiscard('別の物語ファイルを開く')) {
+    if (handleConfirmDiscard('別の物語ファイルまたはパッケージを開く')) {
       fileInputRef.current?.click();
     }
   };
@@ -549,8 +649,51 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
     if (!file) return;
 
     try {
+      if (isStoryPackageFilename(file.name)) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const pkg = await parseProjectPackageZip(bytes);
+        let restoredAssets = 0;
+        if (pkg.assetBlobs.length > 0) {
+          restoredAssets = await restoreAssetBlobs(
+            pkg.story.work_id,
+            pkg.assetBlobs.map((item) => ({
+              assetId: item.asset.id,
+              bytes: item.bytes,
+              mimeType: item.asset.mime_type,
+            }))
+          );
+        }
+
+        if (pkg.foreshadowingItems) {
+          handleUpdateForeshadowingItems(pkg.foreshadowingItems);
+          onRestoreForeshadowing?.(pkg.foreshadowingItems);
+        }
+
+        const assetNote =
+          restoredAssets > 0 ? `（素材 ${restoredAssets}件をIndexedDBへ復元）` : '';
+        const warningNote =
+          pkg.warnings.length > 0 ? ` ※${pkg.warnings.join(' / ')}` : '';
+        applyLoadedStory(
+          pkg.story,
+          `パッケージを読み込みました: ${file.name}${assetNote}${warningNote}`,
+          true
+        );
+
+        if (isStoryV2(pkg.story)) {
+          const ids = await listAssetBlobIds(pkg.story.work_id);
+          setStoredAssetIds(ids);
+        }
+
+        if (pkg.worldProject && onRestoreWorldProject) {
+          setPendingWorldPackageRestore(pkg);
+        }
+        return;
+      }
+
       if (!isAnyStoryFilename(file.name)) {
-        throw new Error(`物語ファイルは ${STORY_FILE_SUFFIX} または ${STORY_V2_FILE_SUFFIX} で終わる必要があります。`);
+        throw new Error(
+          `対応ファイルは ${STORY_FILE_SUFFIX}、${STORY_V2_FILE_SUFFIX}、または ${STORY_PACKAGE_SUFFIX} です。`
+        );
       }
       const text = await file.text();
       const parsed = parseAnyStoryFileText(text);
@@ -684,12 +827,51 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
     }
   };
 
+  const handleExportProjectPackage = async () => {
+    setIsBundlingExport(true);
+    try {
+      const assetBlobs = isStoryV2(story)
+        ? await loadAllAssetBlobs(story.work_id, story.assets)
+        : {};
+      const worldProject =
+        includeWorldInPackage && getWorldProjectSnapshot ? getWorldProjectSnapshot() : null;
+      const pkg = await buildProjectPackageZip(story, assetBlobs, {
+        worldProject,
+        foreshadowingItems,
+      });
+      const pkgBlob = new Blob([pkg.zipBytes as unknown as BlobPart], {
+        type: 'application/zip',
+      });
+      const url = URL.createObjectURL(pkgBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = pkg.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      const missingNote =
+        pkg.missingAssetIds.length > 0
+          ? ` / ローカル実体未保存 ${pkg.missingAssetIds.length}件`
+          : '';
+      const worldNote = worldProject ? ' / WorldCode設定同梱' : '';
+      setStatusMessage(
+        `編集用パッケージ（${pkg.filename}）を保存しました（素材 ${pkg.includedAssetCount}件${missingNote}${worldNote}）。`
+      );
+    } catch (e) {
+      setStatusMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIsBundlingExport(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[100] h-[100dvh] w-full min-w-0 flex flex-col bg-[#111317] text-gray-200 select-none font-sans overflow-hidden">
       <input
         ref={fileInputRef}
         type="file"
-        accept=".axral-story.json,.v2.axral-story.json,application/json"
+        accept=".axral-story.json,.v2.axral-story.json,.axral-story.zip,.zip,application/json,application/zip"
         className="hidden"
         onChange={handleFileInputChange}
       />
@@ -903,10 +1085,29 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                 data-testid="studio-migrate-v2-btn"
                 onClick={() => handleMigrateToV2()}
                 className="flex items-center space-x-1 rounded border border-purple-700/60 bg-purple-950/60 px-2 py-1 text-xs font-medium text-purple-200 hover:bg-purple-900/60 transition-colors whitespace-nowrap"
-                title="v1原本を保ったまま Interactive Story v2 (.v2.axral-story.json) へ変換"
+                title="v1原本バックアップを保護したまま Interactive Story v2 (.v2.axral-story.json) へ変換"
               >
                 <ArrowUpRight className="h-3.5 w-3.5 text-purple-400" />
                 <span className="hidden xl:inline">v2へ移行</span>
+              </button>
+            )}
+
+            {v1Backups.length > 0 && (
+              <button
+                type="button"
+                data-testid="studio-v1-backups-btn"
+                onClick={() => {
+                  setPendingMigrationView(null);
+                  setMigrationModalMode('backups');
+                }}
+                className="flex items-center space-x-1 rounded border border-emerald-700/60 bg-emerald-950/50 px-2 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/60 transition-colors whitespace-nowrap"
+                title="移行時に自動退避した v1 バックアップの再保存・復元"
+              >
+                <Archive className="h-3.5 w-3.5 text-emerald-400" />
+                <span className="hidden xl:inline">v1保護</span>
+                <span className="font-mono text-[10px] bg-emerald-900/80 px-1.5 py-0.2 rounded text-emerald-200 tabular-nums">
+                  {v1Backups.length}
+                </span>
               </button>
             )}
 
@@ -978,7 +1179,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
             <button
               onClick={handleOpenFile}
               className="flex items-center space-x-1 rounded border border-[#343842] bg-[#22252c] px-2 py-1 text-xs text-gray-300 hover:bg-[#2c3039] whitespace-nowrap"
-              title=".axral-story.jsonファイルを開く"
+              title=".axral-story.json / .v2.axral-story.json / .axral-story.zip を開く"
             >
               <FolderOpen className="h-3.5 w-3.5 text-sky-400" />
               <span className="hidden xl:inline">開く</span>
@@ -1135,6 +1336,20 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                   <span>Interactive Story v2 へ変換</span>
                 </button>
               )}
+              {v1Backups.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingMigrationView(null);
+                    setMigrationModalMode('backups');
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-emerald-700/60 bg-emerald-950/40 py-2 text-xs font-semibold text-emerald-200"
+                >
+                  <Archive className="w-4 h-4 text-emerald-400" />
+                  <span>v1 バックアップ履歴・復元 ({v1Backups.length})</span>
+                </button>
+              )}
             </div>
 
             {/* Studio Stats Summary */}
@@ -1264,7 +1479,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                 className="flex items-center gap-2 rounded-lg border border-[#343842] bg-[#1e212a] px-3 py-2.5 text-xs text-gray-200"
               >
                 <FolderOpen className="h-4 w-4 text-sky-400" />
-                <span>ファイルを開く</span>
+                <span>ファイル / パッケージを開く</span>
               </button>
 
               <button
@@ -1272,7 +1487,7 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
                 className="flex items-center gap-2 rounded-lg border border-amber-700/60 bg-amber-950/40 px-3 py-2.5 text-xs font-medium text-amber-200"
               >
                 <Download className="h-4 w-4 text-amber-400" />
-                <span>各種エクスポート</span>
+                <span>パッケージ・各種出力</span>
               </button>
             </div>
 
@@ -3024,6 +3239,44 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
             </div>
 
             <div className="p-3.5 sm:p-5 space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
+              {/* Portable Editable Project Package (.axral-story.zip) */}
+              <div className="p-3.5 bg-[#121720] border border-cyan-700/60 rounded-lg space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-sm text-cyan-100 flex items-center space-x-1.5">
+                      <Package className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <span>編集用 Project Package ({STORY_PACKAGE_SUFFIX})</span>
+                    </div>
+                    <p className="text-gray-300 text-[11px] mt-0.5 leading-relaxed">
+                      {isV2
+                        ? `Story本体・IndexedDB内の画像音声素材（${story.assets.filter(a => storedAssetIds.has(a.id)).length}/${story.assets.length}件）・マニフェストを1つの編集可能なZIPへまとめ、別PCやDesktop版へそのまま持ち運べます。`
+                        : 'Story本体・マニフェスト・連携中のWorldCode設定を1つの編集可能なZIPパッケージとして持ち運べます。'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="studio-export-package-btn"
+                    disabled={isBundlingExport}
+                    onClick={handleExportProjectPackage}
+                    className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white rounded font-medium shadow shrink-0 self-start sm:self-auto whitespace-nowrap"
+                  >
+                    {isBundlingExport ? 'パッケージ生成中...' : '.axral-story.zip 保存'}
+                  </button>
+                </div>
+
+                {getWorldProjectSnapshot && (
+                  <label className="flex items-center gap-2 text-[11px] text-gray-300 pt-2 border-t border-[#222938] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeWorldInPackage}
+                      onChange={(e) => setIncludeWorldInPackage(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-gray-600 bg-[#181d27] text-cyan-500 focus:ring-cyan-500"
+                    />
+                    <span>連携中の WorldCode 世界設定 (world.axral.json) と伏線データも同梱する</span>
+                  </label>
+                )}
+              </div>
+
               {/* Option 1: Standard Japanese Screenplay Text */}
               <div className="p-3.5 bg-[#14161C] border border-[#2B2F3A] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -3406,8 +3659,96 @@ export const StoryAuthoring: React.FC<StoryAuthoringProps> = ({
             setIsAssetManagerOpen(false);
             setViewMode('editor');
           }}
+          onExportProjectPackage={handleExportProjectPackage}
           onClose={() => setIsAssetManagerOpen(false)}
         />
+      )}
+
+      {/* v1 -> v2 Migration Protection & v1 Backup Vault Modal */}
+      {migrationModalMode && (
+        <MigrationBackupModal
+          mode={migrationModalMode}
+          storyV1={!isV2 ? (story as AxralStoryV1) : null}
+          pendingTargetView={pendingMigrationView}
+          backups={v1Backups}
+          onSwitchMode={(nextMode) => setMigrationModalMode(nextMode)}
+          onConfirmMigrate={handleExecuteVerifiedMigration}
+          onDownloadBackup={handleDownloadV1Backup}
+          onRestoreBackup={handleRestoreV1Backup}
+          onDeleteBackup={handleDeleteV1Backup}
+          onClose={() => {
+            setMigrationModalMode(null);
+            setPendingMigrationView(null);
+          }}
+        />
+      )}
+
+      {/* WorldCode Sync Confirmation Modal on Package Import */}
+      {pendingWorldPackageRestore && pendingWorldPackageRestore.worldProject && (
+        <div
+          data-testid="package-world-restore-modal"
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 backdrop-blur-sm p-2.5 sm:p-4"
+        >
+          <div className="w-full max-w-lg max-h-[90dvh] rounded-xl border border-[#383d4c] bg-[#181a22] shadow-2xl overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between gap-2 border-b border-[#2b2e38] px-4 sm:px-5 py-3 bg-[#1c1f28] shrink-0">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2 min-w-0">
+                  <ShieldCheck className="h-4 w-4 text-cyan-400 shrink-0" />
+                  <span className="truncate">同梱 WorldCode データの復元確認</span>
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingWorldPackageRestore(null)}
+                className="rounded p-1.5 text-gray-400 hover:text-white hover:bg-[#2a2e3a] shrink-0"
+                title="閉じる"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
+              <p className="text-gray-200 leading-relaxed">
+                読み込んだ Project Package には Story データと素材に加えて、WorldCode プロジェクトデータ（world.axral.json）が含まれています。現在の WorldCode ワークスペースもこのパッケージの内容で復元しますか？
+              </p>
+              <div className="rounded-lg border border-[#2d3240] bg-[#14161c] p-3 space-y-1.5 text-[11px] text-gray-300 tabular-nums">
+                <div>
+                  タイムラインイベント: {pendingWorldPackageRestore.worldProject.events.length} 件 · 分岐: {pendingWorldPackageRestore.worldProject.timeline.branches?.length ?? 1} 件
+                </div>
+                <div className="text-gray-400 font-mono truncate">
+                  本文先頭: {pendingWorldPackageRestore.worldProject.text.split('\n')[0] || '(空)'}
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t border-[#2b2e38] px-4 sm:px-5 py-3 bg-[#161820] flex flex-wrap items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPendingWorldPackageRestore(null)}
+                className="rounded border border-[#373c49] bg-[#22252f] px-3.5 py-1.5 text-xs text-gray-300 hover:bg-[#2b303d] whitespace-nowrap"
+              >
+                Story のみ開く
+              </button>
+              <button
+                type="button"
+                data-testid="package-restore-world-confirm-btn"
+                onClick={() => {
+                  const wp = pendingWorldPackageRestore.worldProject;
+                  if (wp && onRestoreWorldProject) {
+                    onRestoreWorldProject(wp);
+                    setStatusMessage(
+                      `パッケージ内の Story・素材に加え、WorldCode 世界設定も復元しました。`
+                    );
+                  }
+                  setPendingWorldPackageRestore(null);
+                }}
+                className="rounded bg-cyan-600 hover:bg-cyan-500 px-4 py-1.5 text-xs font-semibold text-white shadow whitespace-nowrap"
+              >
+                WorldCode も復元する
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -120,6 +120,23 @@ export async function loadAllAssetBlobs(
   return out;
 }
 
+export async function restoreAssetBlobs(
+  workId: string,
+  entries: Array<{ assetId: string; bytes: Uint8Array; mimeType: string }>
+): Promise<number> {
+  let restored = 0;
+  for (const entry of entries) {
+    const copy = new Uint8Array(entry.bytes.byteLength);
+    copy.set(entry.bytes);
+    const blob = new Blob([copy], {
+      type: entry.mimeType || 'application/octet-stream',
+    });
+    await saveAssetBlob(workId, entry.assetId, blob);
+    restored++;
+  }
+  return restored;
+}
+
 export function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

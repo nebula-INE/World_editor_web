@@ -23,7 +23,7 @@ import {
   DEFAULT_TIMELINE_BRANCHES,
   filterEventsForBranch
 } from './core/timeline-branching';
-import { createProject, parseProject } from './core/project';
+import { createProject, parseProject, type AxralProjectV1 } from './core/project';
 import { WorldState, WorldStateEngine } from './core/world_state';
 import { ParseResult, PatchConflict, extractRelationType } from './core/parser';
 import { indexNaturalLines, IndexResult, Candidate } from './core/indexer';
@@ -851,6 +851,54 @@ export const App: React.FC = () => {
     setDocumentSessionId(prev => prev + 1);
   };
 
+  const applyLoadedProject = useCallback((project: AxralProjectV1) => {
+    const nextBranches = project.timeline.branches
+      ? project.timeline.branches.map((branch) => ({ ...branch }))
+      : DEFAULT_TIMELINE_BRANCHES.map((branch) => ({ ...branch }));
+    const candidateBranchId = project.timeline.active_branch_id || 'branch_main';
+    const nextActiveBranchId = nextBranches.some((branch) => branch.id === candidateBranchId)
+      ? candidateBranchId
+      : (nextBranches.find((branch) => branch.isMain)?.id ?? nextBranches[0].id);
+    const nextCustomLayers = project.custom_layers ? [...project.custom_layers] : [];
+
+    resetDocumentSession(project.text);
+    const loadedModel = incrementalParser.current.parse(project.text).result.model;
+    prevAllLayersRef.current = new Set([
+      ...extractAllLayers(loadedModel.entities, nextCustomLayers),
+      ...project.timeline.visible_layers,
+    ]);
+    setEditorText(project.text);
+    setEvents(project.events);
+    setGraphPositions(project.graph_positions);
+    setIgnoredCandidateIds(new Set(project.ignored_candidates.map((signature) => JSON.stringify(signature))));
+    setTimelineMode(project.timeline.mode);
+    setCurrentTimestamp(project.timeline.timestamp);
+    setVisibleLayers(new Set(project.timeline.visible_layers));
+    setBranches(nextBranches);
+    setActiveBranchId(nextActiveBranchId);
+    setCustomLayers(nextCustomLayers);
+    localStorage.setItem('axral_timeline_branches', JSON.stringify(nextBranches));
+    localStorage.setItem('axral_active_branch_id', nextActiveBranchId);
+    localStorage.setItem('axral_custom_layers', JSON.stringify(nextCustomLayers));
+  }, []);
+
+  const buildCurrentWorldProject = useCallback((): AxralProjectV1 => {
+    return createProject({
+      text: editorText,
+      events,
+      graph_positions: graphPositions,
+      timeline: {
+        mode: timelineMode,
+        timestamp: currentTimestamp,
+        visible_layers: [...visibleLayers],
+        branches,
+        active_branch_id: activeBranchId,
+      },
+      ignored_candidates: [...ignoredCandidateIds].map((signature) => JSON.parse(signature)),
+      custom_layers: customLayers,
+    });
+  }, [editorText, events, graphPositions, timelineMode, currentTimestamp, visibleLayers, branches, activeBranchId, ignoredCandidateIds, customLayers]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -867,34 +915,7 @@ export const App: React.FC = () => {
       if (file.name.toLowerCase().endsWith('.axral.json')) {
         try {
           const project = parseProject(JSON.parse(content));
-          const nextBranches = project.timeline.branches
-            ? project.timeline.branches.map((branch) => ({ ...branch }))
-            : DEFAULT_TIMELINE_BRANCHES.map((branch) => ({ ...branch }));
-          const candidateBranchId = project.timeline.active_branch_id || 'branch_main';
-          const nextActiveBranchId = nextBranches.some((branch) => branch.id === candidateBranchId)
-            ? candidateBranchId
-            : (nextBranches.find((branch) => branch.isMain)?.id ?? nextBranches[0].id);
-          const nextCustomLayers = project.custom_layers ? [...project.custom_layers] : [];
-
-          resetDocumentSession(project.text);
-          const loadedModel = incrementalParser.current.parse(project.text).result.model;
-          prevAllLayersRef.current = new Set([
-            ...extractAllLayers(loadedModel.entities, nextCustomLayers),
-            ...project.timeline.visible_layers,
-          ]);
-          setEditorText(project.text);
-          setEvents(project.events);
-          setGraphPositions(project.graph_positions);
-          setIgnoredCandidateIds(new Set(project.ignored_candidates.map((signature) => JSON.stringify(signature))));
-          setTimelineMode(project.timeline.mode);
-          setCurrentTimestamp(project.timeline.timestamp);
-          setVisibleLayers(new Set(project.timeline.visible_layers));
-          setBranches(nextBranches);
-          setActiveBranchId(nextActiveBranchId);
-          setCustomLayers(nextCustomLayers);
-          localStorage.setItem('axral_timeline_branches', JSON.stringify(nextBranches));
-          localStorage.setItem('axral_active_branch_id', nextActiveBranchId);
-          localStorage.setItem('axral_custom_layers', JSON.stringify(nextCustomLayers));
+          applyLoadedProject(project);
         } catch (error) {
           window.alert(`プロジェクトを読み込めませんでした: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -919,20 +940,7 @@ export const App: React.FC = () => {
   };
 
   const handleSaveProject = () => {
-    const project = createProject({
-      text: editorText,
-      events,
-      graph_positions: graphPositions,
-      timeline: {
-        mode: timelineMode,
-        timestamp: currentTimestamp,
-        visible_layers: [...visibleLayers],
-        branches,
-        active_branch_id: activeBranchId,
-      },
-      ignored_candidates: [...ignoredCandidateIds].map((signature) => JSON.parse(signature)),
-      custom_layers: customLayers,
-    });
+    const project = buildCurrentWorldProject();
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1258,6 +1266,9 @@ export const App: React.FC = () => {
           onAddBatchCodex={(codex) => {
             handleAddBatchCodex(codex);
           }}
+          getWorldProjectSnapshot={buildCurrentWorldProject}
+          onRestoreWorldProject={applyLoadedProject}
+          onRestoreForeshadowing={(items) => setForeshadowingItems(items)}
         />
       )}
 

@@ -9,6 +9,7 @@ import {
 
 export const STORY_FILE_SUFFIX = '.axral-story.json';
 export const STORY_V2_FILE_SUFFIX = '.v2.axral-story.json';
+export const STORY_PACKAGE_SUFFIX = '.axral-story.zip';
 
 /** Match the dedicated story extension case-insensitively, as Desktop does. */
 export function isStoryFilename(filename: string): boolean {
@@ -21,6 +22,11 @@ export function isStoryV2Filename(filename: string): boolean {
 
 export function isAnyStoryFilename(filename: string): boolean {
   return isStoryV2Filename(filename) || isStoryFilename(filename);
+}
+
+export function isStoryPackageFilename(filename: string): boolean {
+  const lower = filename.toLowerCase();
+  return lower.endsWith(STORY_PACKAGE_SUFFIX) || lower.endsWith('.zip');
 }
 
 /** Parse user-selected story-file text; malformed or unknown versions fail closed. */
@@ -58,7 +64,7 @@ export function serializeAnyStoryFile(value: AnyAxralStory): string {
   return serializeAnyStory(value);
 }
 
-function cleanBaseTitle(title: string): string {
+export function cleanBaseTitle(title: string): string {
   const cleaned = Array.from(
     title.trim()
       .replace(/[<>:"\/\\|?*\u0000-\u001f]/g, '_')
@@ -77,6 +83,14 @@ export function storyFilename(title: string): string {
 
 export function storyV2Filename(title: string): string {
   return cleanBaseTitle(title) + STORY_V2_FILE_SUFFIX;
+}
+
+export function storyV1BackupFilename(title: string): string {
+  return `${cleanBaseTitle(title)}_v1_backup${STORY_FILE_SUFFIX}`;
+}
+
+export function storyPackageFilename(title: string): string {
+  return cleanBaseTitle(title) + STORY_PACKAGE_SUFFIX;
 }
 
 export function storyFilenameForVersion(story: AnyAxralStory): string {

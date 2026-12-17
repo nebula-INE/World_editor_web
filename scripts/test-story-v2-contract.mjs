@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
+import { deflateRawSync } from "node:zlib";
 
 const out = ".tmp-story-v2-contract-test";
 
@@ -16,6 +17,8 @@ try {
       "src/core/story-runtime.ts",
       "src/core/scenario-validator.ts",
       "src/core/story-bundle-export.ts",
+      "src/core/story-backup.ts",
+      "src/core/story-package.ts",
       "--target",
       "ES2020",
       "--module",
@@ -62,15 +65,38 @@ try {
   const { validateScenario } = require("../" + out + "/scenario-validator.js");
   const {
     buildZipArchive,
+    crc32,
     generateStandalonePlayerHtml,
     buildOfflineZipBundle,
   } = require("../" + out + "/story-bundle-export.js");
+  const {
+    createV1BackupRecord,
+    saveV1BackupRecord,
+    listV1Backups,
+    markV1BackupDownloaded,
+    restoreStoryFromV1Backup,
+    deleteV1BackupRecord,
+  } = require("../" + out + "/story-backup.js");
+  const {
+    buildProjectPackageZip,
+    parseProjectPackageZip,
+    parseZipArchive,
+    sanitizeArchivePath,
+  } = require("../" + out + "/story-package.js");
+  const {
+    isStoryPackageFilename,
+    storyV1BackupFilename,
+    storyPackageFilename,
+  } = require("../" + out + "/story-file.js");
 
   const fixtureV1 = JSON.parse(
     readFileSync(new URL("../tests/fixtures/axral-story-v1.json", import.meta.url), "utf8")
   );
   const fixtureV2 = JSON.parse(
     readFileSync(new URL("../tests/fixtures/axral-story-v2.json", import.meta.url), "utf8")
+  );
+  const fixtureProject = JSON.parse(
+    readFileSync(new URL("../tests/fixtures/axral-project-v1.json", import.meta.url), "utf8")
   );
 
   // 1. V2 fixture roundtrip + unknown field retention
@@ -211,6 +237,168 @@ try {
   const bundleZip = await buildOfflineZipBundle(fixtureV2, {});
   assert.equal(bundleZip[0], 0x50);
   assert.equal(bundleZip[1], 0x4b);
+
+  // 6. v1 -> v2 Migration Backup Vault roundtrip
+  const memMap = new Map();
+  const mockStorage = {
+    getItem: (k) => memMap.get(k) ?? null,
+    setItem: (k, v) => memMap.set(k, v),
+  };
+  const bakRec = createV1BackupRecord(migrated.backupV1Json, {
+    downloaded: false,
+    id: "bak_test_01",
+    createdAt: "2026-12-16T00:00:00.000Z",
+  });
+  assert.equal(bakRec.filename, storyV1BackupFilename(fixtureV1.title));
+  assert.ok(bakRec.filename.endsWith("_v1_backup.axral-story.json"));
+  saveV1BackupRecord(bakRec, mockStorage);
+  assert.equal(listV1Backups(mockStorage).length, 1);
+  assert.equal(listV1Backups(mockStorage)[0].downloaded, false);
+  markV1BackupDownloaded("bak_test_01", mockStorage);
+  assert.equal(listV1Backups(mockStorage)[0].downloaded, true);
+  const restoredV1 = restoreStoryFromV1Backup(listV1Backups(mockStorage)[0]);
+  assert.deepEqual(restoredV1, fixtureV1);
+  deleteV1BackupRecord("bak_test_01", mockStorage);
+  assert.equal(listV1Backups(mockStorage).length, 0);
+
+  // 7. Editable Project Package (.axral-story.zip) roundtrip + WorldCode + Binary Assets + Security
+  assert.equal(isStoryPackageFilename("my_story.axral-story.zip"), true);
+  assert.equal(isStoryPackageFilename("archive.ZIP"), true);
+  assert.ok(storyPackageFilename(fixtureV2.title).endsWith(".axral-story.zip"));
+
+  const storyWithAssets = structuredClone(fixtureV2);
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+  const audioBytes = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0x00, 0x02, 9, 8, 7]);
+  storyWithAssets.assets = [
+    {
+      id: "ast_bg_01",
+      name: "夜の駅舎",
+      kind: "background",
+      relative_path: "assets/backgrounds/night_station.png",
+      mime_type: "image/png",
+      size_bytes: pngBytes.byteLength,
+    },
+    {
+      id: "ast_bgm_01",
+      name: "霧のテーマ",
+      kind: "audio_bgm",
+      relative_path: "assets/audio/bgm/mist.ogg",
+      mime_type: "audio/ogg",
+      size_bytes: audioBytes.byteLength,
+    },
+    {
+      id: "ast_missing_01",
+      name: "未保存素材",
+      kind: "portrait",
+      relative_path: "assets/portraits/missing.png",
+      mime_type: "image/png",
+    },
+  ];
+  const sampleFsh = [
+    {
+      id: "fsh_pkg_01",
+      title: "鍵の伏線",
+      description: "待機室に繋がる鍵",
+      status: "open",
+      importance: "major",
+      setupSceneId: storyWithAssets.chapters[0].scenes[0].id,
+      payoffSceneId: null,
+    },
+  ];
+
+  const builtPkg = await buildProjectPackageZip(
+    storyWithAssets,
+    { ast_bg_01: pngBytes, ast_bgm_01: audioBytes },
+    { worldProject: fixtureProject, foreshadowingItems: sampleFsh }
+  );
+  assert.equal(builtPkg.includedAssetCount, 2);
+  assert.deepEqual(builtPkg.missingAssetIds, ["ast_missing_01"]);
+  assert.ok(builtPkg.filename.endsWith(".axral-story.zip"));
+
+  const parsedPkg = await parseProjectPackageZip(builtPkg.zipBytes);
+  assert.equal(parsedPkg.sourceFormat, "axral-project-package");
+  assert.deepEqual(parsedPkg.story, storyWithAssets);
+  assert.deepEqual(parsedPkg.worldProject, fixtureProject);
+  assert.deepEqual(parsedPkg.foreshadowingItems, sampleFsh);
+  assert.equal(parsedPkg.assetBlobs.length, 2);
+  assert.deepEqual(parsedPkg.missingAssetIds, ["ast_missing_01"]);
+  assert.deepEqual(
+    Array.from(parsedPkg.assetBlobs.find((b) => b.asset.id === "ast_bg_01").bytes),
+    Array.from(pngBytes)
+  );
+  assert.deepEqual(
+    Array.from(parsedPkg.assetBlobs.find((b) => b.asset.id === "ast_bgm_01").bytes),
+    Array.from(audioBytes)
+  );
+
+  // Also test v1 story inside a Project Package
+  const builtV1Pkg = await buildProjectPackageZip(fixtureV1, {}, { worldProject: fixtureProject });
+  const parsedV1Pkg = await parseProjectPackageZip(builtV1Pkg.zipBytes);
+  assert.equal(parsedV1Pkg.story.schema_version, 1);
+  assert.deepEqual(parsedV1Pkg.story, fixtureV1);
+  assert.deepEqual(parsedV1Pkg.worldProject, fixtureProject);
+
+  // Compatibility fallback: offline bundle ZIP can also be imported as editable package
+  const offlineZip = await buildOfflineZipBundle(storyWithAssets, { ast_bg_01: new Blob([pngBytes]) });
+  const parsedOfflineAsPkg = await parseProjectPackageZip(offlineZip);
+  assert.equal(parsedOfflineAsPkg.sourceFormat, "axral-offline-bundle");
+  assert.equal(parsedOfflineAsPkg.assetBlobs.length, 1);
+
+  // Deflate-compressed ZIP (method=8) parsing check
+  const plainMsg = new TextEncoder().encode("Axral Deflate Test Payload ".repeat(12));
+  const deflated = new Uint8Array(deflateRawSync(plainMsg));
+  const nameBytes = new TextEncoder().encode("hello.txt");
+  const msgCrc = crc32(plainMsg);
+  const localH = new Uint8Array(30 + nameBytes.length);
+  const lv = new DataView(localH.buffer);
+  lv.setUint32(0, 0x04034b50, true);
+  lv.setUint16(4, 20, true);
+  lv.setUint16(6, 0x0800, true);
+  lv.setUint16(8, 8, true); // deflate
+  lv.setUint32(14, msgCrc, true);
+  lv.setUint32(18, deflated.length, true);
+  lv.setUint32(22, plainMsg.length, true);
+  lv.setUint16(26, nameBytes.length, true);
+  localH.set(nameBytes, 30);
+  const centralH = new Uint8Array(46 + nameBytes.length);
+  const cv = new DataView(centralH.buffer);
+  cv.setUint32(0, 0x02014b50, true);
+  cv.setUint16(4, 20, true);
+  cv.setUint16(6, 20, true);
+  cv.setUint16(8, 0x0800, true);
+  cv.setUint16(10, 8, true); // deflate
+  cv.setUint32(16, msgCrc, true);
+  cv.setUint32(20, deflated.length, true);
+  cv.setUint32(24, plainMsg.length, true);
+  cv.setUint16(28, nameBytes.length, true);
+  centralH.set(nameBytes, 46);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, 1, true);
+  ev.setUint16(10, 1, true);
+  ev.setUint32(12, centralH.length, true);
+  ev.setUint32(16, localH.length + deflated.length, true);
+  const deflateZip = new Uint8Array(localH.length + deflated.length + centralH.length + 22);
+  deflateZip.set(localH, 0);
+  deflateZip.set(deflated, localH.length);
+  deflateZip.set(centralH, localH.length + deflated.length);
+  deflateZip.set(eocd, localH.length + deflated.length + centralH.length);
+  const unzippedDeflate = await parseZipArchive(deflateZip);
+  assert.deepEqual(Array.from(unzippedDeflate.get("hello.txt")), Array.from(plainMsg));
+
+  // Zip Slip / Path traversal rejection & CRC32 tamper detection
+  assert.throws(() => sanitizeArchivePath("../secret.txt"));
+  assert.throws(() => sanitizeArchivePath("/etc/passwd"));
+  assert.throws(() => sanitizeArchivePath("assets\\evil.png"));
+  const maliciousZip = buildZipArchive([
+    { path: "../evil.txt", data: new TextEncoder().encode("boom") },
+  ]);
+  await assert.rejects(() => parseZipArchive(maliciousZip));
+
+  const tamperedZip = new Uint8Array(builtPkg.zipBytes);
+  tamperedZip[45] ^= 0xff; // Flip byte inside first stored entry payload
+  await assert.rejects(() => parseProjectPackageZip(tamperedZip));
 
   console.log("Axral Interactive Story v2 contract passed.");
 } finally {

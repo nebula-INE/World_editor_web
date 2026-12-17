@@ -12,6 +12,7 @@ import {
   Play,
   Square,
   RefreshCw,
+  Package,
 } from 'lucide-react';
 import {
   ASSET_KINDS,
@@ -36,6 +37,7 @@ interface AssetManagerModalProps {
   onUpsertAsset: (asset: StoryAsset) => void;
   onDeleteAsset: (assetId: string) => void;
   onInsertCueForAsset?: (asset: StoryAsset) => void;
+  onExportProjectPackage?: () => void;
   onClose: () => void;
 }
 
@@ -59,6 +61,7 @@ export const AssetManagerModal: React.FC<AssetManagerModalProps> = ({
   onUpsertAsset,
   onDeleteAsset,
   onInsertCueForAsset,
+  onExportProjectPackage,
   onClose,
 }) => {
   const [storedIds, setStoredIds] = useState<Set<string>>(new Set());
@@ -483,17 +486,30 @@ export const AssetManagerModal: React.FC<AssetManagerModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-[#2b2e38] px-3.5 sm:px-5 py-3 bg-[#161820] flex items-center justify-between gap-2 shrink-0 text-xs">
+        <div className="border-t border-[#2b2e38] px-3.5 sm:px-5 py-3 bg-[#161820] flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
           <span className="text-gray-400 min-w-0 text-[11px] sm:text-xs">
-            Webプレイヤー出力 / オフラインZIP出力時には保存済みの画像・音声も自動で同梱されます。
+            別PC・Desktopへ素材ごと持ち運ぶ場合は編集用パッケージ (.axral-story.zip) を保存してください。
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-[#373c49] bg-[#22252f] px-4 py-1.5 text-gray-200 hover:bg-[#2b303d] shrink-0 whitespace-nowrap"
-          >
-            閉じる
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onExportProjectPackage && (
+              <button
+                type="button"
+                data-testid="asset-export-package-btn"
+                onClick={onExportProjectPackage}
+                className="inline-flex items-center gap-1.5 rounded border border-cyan-700/60 bg-cyan-950/60 px-3 py-1.5 text-cyan-200 hover:bg-cyan-900/60 font-medium whitespace-nowrap"
+              >
+                <Package className="h-3.5 w-3.5 text-cyan-400" />
+                <span>パッケージ保存 (.zip)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded border border-[#373c49] bg-[#22252f] px-4 py-1.5 text-gray-200 hover:bg-[#2b303d] shrink-0 whitespace-nowrap"
+            >
+              閉じる
+            </button>
+          </div>
         </div>
       </div>
     </div>
