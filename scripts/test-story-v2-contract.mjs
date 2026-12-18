@@ -105,6 +105,34 @@ try {
   assert.deepEqual(roundtripped, withCustom);
   assert.equal(roundtripped.custom_meta.build, 42);
 
+  // 1a. Reject malformed schema, duplicate IDs, invalid flag values, and executable condition ops.
+  assert.throws(
+    () => parseStoryV2({ ...structuredClone(fixtureV2), schema_version: 999 }),
+    /schema_version/
+  );
+
+  const duplicateIdV2 = structuredClone(fixtureV2);
+  duplicateIdV2.choices[0].id = duplicateIdV2.chapters[0].id;
+  assert.throws(() => parseStoryV2(duplicateIdV2), /IDが重複/);
+
+  const invalidFlagV2 = structuredClone(fixtureV2);
+  invalidFlagV2.flags = [{
+    id: "flag_invalid_type",
+    name: "不正な初期値",
+    type: "boolean",
+    initial_value: "true",
+    scope: "session",
+  }];
+  assert.throws(() => parseStoryV2(invalidFlagV2), /initial_value/);
+
+  const invalidConditionV2 = structuredClone(fixtureV2);
+  invalidConditionV2.choices[0].condition = {
+    op: "execute",
+    flag_id: "has_key",
+    value: true,
+  };
+  assert.throws(() => parseStoryV2(invalidConditionV2), /未対応の演算子/);
+
   // 2. Non-destructive v1 -> v2 migration + file naming
   const v1Before = JSON.stringify(fixtureV1);
   const migrated = migrateStoryV1ToV2(fixtureV1);
@@ -116,6 +144,14 @@ try {
   assert.ok(storyFilenameForVersion(migrated.storyV2).endsWith(STORY_V2_FILE_SUFFIX));
   assert.equal(isAnyStoryFilename("test.v2.axral-story.json"), true);
   assert.equal(parseAnyStoryFileText(serializeAnyStoryFile(migrated.storyV2)).schema_version, 2);
+
+  // Invalid v1 data must be rejected without mutating the source document.
+  const invalidV1 = structuredClone(fixtureV1);
+  invalidV1.chapters[0].scenes[0].id = "";
+  const invalidV1Before = JSON.stringify(invalidV1);
+  const rejectedMigration = migrateStoryV1ToV2(invalidV1);
+  assert.equal(rejectedMigration.ok, false);
+  assert.equal(JSON.stringify(invalidV1), invalidV1Before);
 
   // 3. Deterministic runtime: True End path & Normal End path + step-back
   let st = createRuntimeState(fixtureV2);
