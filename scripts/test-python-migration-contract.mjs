@@ -17,7 +17,7 @@ const packageJson = JSON.parse(await source("package.json"));
 assert.equal(packageJson.main, "electron/main.cjs", "Desktop must launch through Electron");
 assert.ok(packageJson.scripts["test:python-migration"], "migration contract test must be registered");
 assert.ok(
-  !Object.values(packageJson.scripts).some((command) => /\bpython(?:3)?\b|pyinstaller|pyside6/i.test(command)),
+  !Object.values(packageJson.scripts).some((command) => /(^|[;&|]\s*)(python(?:3)?|pyinstaller)\b|\bpyside6\b/i.test(command)),
   "npm scripts must not invoke the legacy Python runtime"
 );
 
