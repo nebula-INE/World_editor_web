@@ -27,6 +27,7 @@ export const ConflictModal: React.FC<ConflictModalProps> = ({
   const [activeConflictIndex, setActiveConflictIndex] = useState(0);
   const [isMerging, setIsMerging] = useState(false);
   const [mergeText, setMergeText] = useState('');
+  const [isDiffOpen, setIsDiffOpen] = useState(false);
 
   if (!isOpen || conflicts.length === 0) return null;
 
@@ -119,6 +120,27 @@ export const ConflictModal: React.FC<ConflictModalProps> = ({
             ※ Patch作成時点のOriginal想定値: <span className="text-gray-300">"{currentConflict.expected_was}"</span>
           </div>
 
+          {isDiffOpen && (
+            <div
+              id="conflict-diff-view"
+              role="region"
+              aria-label="Conflict diff"
+              className="bg-[#14161B] border border-[#343B49] rounded-lg p-3 space-y-2"
+            >
+              <div className="text-[11px] font-semibold text-gray-300">Open Diff · 変更内容</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-xs">
+                <div className="rounded bg-rose-950/30 border border-rose-900/50 p-2 min-w-0">
+                  <div className="text-rose-300 text-[10px] font-semibold mb-1">− Original (本文)</div>
+                  <pre className="whitespace-pre-wrap break-words text-gray-200">{'- ' + currentConflict.text_value}</pre>
+                </div>
+                <div className="rounded bg-emerald-950/30 border border-emerald-900/50 p-2 min-w-0">
+                  <div className="text-emerald-300 text-[10px] font-semibold mb-1">＋ Generated Patch</div>
+                  <pre className="whitespace-pre-wrap break-words text-gray-200">{'+ ' + currentConflict.patch_value}</pre>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Merge Input Mode */}
           {isMerging ? (
             <div className="bg-[#1A1D24] p-3 rounded-lg border border-indigo-900/60 space-y-2">
@@ -152,7 +174,7 @@ export const ConflictModal: React.FC<ConflictModalProps> = ({
             </div>
           ) : (
             /* Action Buttons (Keep Text / Apply Canvas / Merge / Skip) */
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2">
               <button
                 id="btn-keep-text"
                 onClick={handleKeepText}
@@ -178,6 +200,17 @@ export const ConflictModal: React.FC<ConflictModalProps> = ({
               >
                 <span className="font-semibold text-xs">[Merge]</span>
                 <span className="text-[10px] text-gray-400">手動でマージ</span>
+              </button>
+
+              <button
+                id="btn-open-diff"
+                onClick={() => setIsDiffOpen((open) => !open)}
+                aria-expanded={isDiffOpen}
+                aria-controls="conflict-diff-view"
+                className="p-2.5 bg-[#202733] hover:bg-[#293447] text-cyan-300 border border-cyan-800/60 rounded-lg flex flex-col items-center justify-center text-center space-y-1 transition-colors"
+              >
+                <span className="font-semibold text-xs">{isDiffOpen ? '[Close Diff]' : '[Open Diff]'}</span>
+                <span className="text-[10px] text-gray-400">差分を確認</span>
               </button>
 
               <button

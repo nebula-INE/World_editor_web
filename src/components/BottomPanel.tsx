@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Event } from '../core/events';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Event, triggersSnapshot } from '../core/events';
 import { LintIssue } from '../core/linter';
 import type {
   ContradictionDiagnostic,
@@ -100,6 +100,31 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const effectiveCollapsed = mobileFullHeight ? false : isCollapsed;
+
+  // Expand the Timeline slider around all registered Event timestamps.
+  const timelineRange = useMemo(() => {
+    const timestamps = events
+      .map((event) => event.timestamp)
+      .filter((value) => Number.isFinite(value));
+
+    if (timestamps.length === 0) {
+      return { min: -50, max: 50 };
+    }
+
+    const minTimestamp = Math.min(...timestamps);
+    const maxTimestamp = Math.max(...timestamps);
+    const margin = Math.max(10, Math.floor((maxTimestamp - minTimestamp) / 4) || 10);
+    return { min: minTimestamp - margin, max: maxTimestamp + margin };
+  }, [events]);
+
+  const boundedTimestamp = Math.min(
+    timelineRange.max,
+    Math.max(timelineRange.min, timestamp)
+  );
+
+  useEffect(() => {
+    if (timestamp !== boundedTimestamp) onTimestampChange(boundedTimestamp);
+  }, [timestamp, boundedTimestamp, onTimestampChange]);
 
   const effectiveDiagnostics: ContradictionDiagnostic[] = diagnostics ?? lintIssues.map((li, idx) =>
     li.diagnostic ?? {
@@ -350,17 +375,17 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                 {/* Scrubber Slider */}
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] text-gray-400 font-mono tabular-nums">
-                    <span>-50</span>
-                    <span>0</span>
-                    <span>+50</span>
+                    <span>{timelineRange.min}</span>
+                    <span>{Math.round((timelineRange.min + timelineRange.max) / 2)}</span>
+                    <span>{timelineRange.max > 0 ? '+' + timelineRange.max : timelineRange.max}</span>
                   </div>
                   <input
                     id="timeline-scrubber-slider"
                     type="range"
-                    min="-50"
-                    max="50"
+                    min={timelineRange.min}
+                    max={timelineRange.max}
                     step="1"
-                    value={timestamp}
+                    value={boundedTimestamp}
                     disabled={!timelineMode}
                     onChange={(e) => onTimestampChange(parseInt(e.target.value, 10))}
                     className="w-full accent-sky-500 bg-[#14161B] h-1.5 rounded-lg appearance-none cursor-pointer disabled:opacity-40"
@@ -459,7 +484,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                             }`}
                           >
                             <span className="truncate">t={ev.timestamp} [{ev.type}]</span>
-                            {ev.is_snapshot_point && (
+                            {triggersSnapshot(ev) && (
                               <span className="text-amber-400 text-[10px] font-bold shrink-0">snapshot</span>
                             )}
                           </div>

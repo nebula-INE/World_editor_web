@@ -73,6 +73,9 @@ npm run test:project-ui
 # Incremental Parser、checkpoint、token cache、履歴/検索関連の検証
 npm run test:architecture-hardening
 
+# Python版からの移植・実行経路の契約検証
+npm run test:python-migration
+
 # 本番ビルド
 npm run build
 ```
@@ -106,7 +109,8 @@ GitHub Actions ではWebビルド、プロジェクト契約、デスクトッ�
 - `scripts/` — 契約・UI・アーキテクチャ検証スクリプト
 - `tests/fixtures/` — Web / Desktopで共有するデータfixture
 - `plan.md` — 開発ロードマップ
-- `main.py`、ルートの `core/` と `ui/` — 旧PySide6実装の参照用コード。現在のデスクトップインストーラーのビルドには使用しません。
+- `legacy/python-reference/` — 移植監査用に保管した旧PySide6実装。実行・ビルド・配布には使用しません。現行実装は `src/` と `electron/` を参照してください。
+- `docs/python-to-typescript-migration.md` — Python版からの機能対応表と移植状況。
 
 ## Release Notes
 
